@@ -1,0 +1,289 @@
+/* س.ح.ن — هسته‌ی مشترک: اتصال Supabase، ابزارها، تم، پنجره‌ها، منو */
+(function () {
+  'use strict';
+  var SUPABASE_URL = 'https://zyziyyhzxsnwzrsubulu.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_RIGsFvG_eSFBmXYAxe8UHA_JQjhVkpR';
+  var SUPPORT = ['09122162177', '09122940829'];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  var faDigits = function (s) {
+    return String(s == null ? '' : s).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); })
+      .replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); });
+  };
+  var toFa = function (n) { return String(n).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }); };
+
+  /* ---------- اتصال ---------- */
+  var sb = null, connectError = '';
+  if (window.supabase && window.supabase.createClient) {
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  } else {
+    connectError = 'کتابخانه‌ی اتصال به سرور بارگذاری نشد. اینترنت را بررسی کنید.';
+  }
+
+  function errMsg(e) {
+    var m = (e && (e.message || e.error_description || e.msg)) || String(e || '');
+    var map = [
+      [/invalid login credentials/i, 'ایمیل یا رمز عبور اشتباه است.'],
+      [/already registered|already been registered|user already exists/i, 'این ایمیل قبلاً ثبت شده است.'],
+      [/email not confirmed/i, 'ایمیل هنوز تأیید نشده؛ لینک ارسال‌شده به ایمیل را باز کنید.'],
+      [/rate limit|too many/i, 'تعداد تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.'],
+      [/password should be at least/i, 'رمز عبور باید حداقل ۶ کاراکتر باشد.'],
+      [/unable to validate email|invalid email/i, 'ایمیل واردشده معتبر نیست.'],
+      [/forbidden/i, 'اجازه‌ی این کار را ندارید.'],
+      [/cannot_delete_self/i, 'حساب خودتان را نمی‌توانید حذف کنید.'],
+      [/duplicate key|unique/i, 'این مورد قبلاً ثبت شده است.'],
+      [/relation .* does not exist|could not find the (table|function)|schema cache/i, 'جدول‌های پایگاه داده ساخته نشده‌اند؛ فایل supabase/schema.sql را در Supabase اجرا کنید.'],
+      [/failed to fetch|networkerror|load failed/i, 'ارتباط با سرور برقرار نشد.']
+    ];
+    for (var i = 0; i < map.length; i++) if (map[i][0].test(m)) return map[i][1];
+    return m || 'خطای نامشخص';
+  }
+
+  /* ---------- تاریخ ---------- */
+  function fmtDate(v) {
+    if (!v) return '—';
+    try { return new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' }).format(new Date(v)); }
+    catch (e) { return String(v).slice(0, 10); }
+  }
+
+  /* ---------- Toast ---------- */
+  function toast(msg, type) {
+    var box = $('toasts');
+    if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+    var t = document.createElement('div');
+    t.className = 'toast ' + (type || '');
+    t.setAttribute('role', 'status');
+    t.textContent = msg;
+    box.appendChild(t);
+    setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 300); }, 3200);
+  }
+
+  /* ---------- پنجره (Modal) ---------- */
+  var openModals = [];
+  function modal(opt) {
+    var ov = document.createElement('div');
+    ov.className = 'overlay';
+    var box = document.createElement('div');
+    box.className = 'modal' + (opt.wide ? ' wide' : '');
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.innerHTML = '<div class="modal-head"><h2>' + esc(opt.title || '') + '</h2>' +
+      '<button type="button" class="btn icon ghost" data-close aria-label="بستن">' + ic('close') + '</button></div>' +
+      '<div class="modal-body"></div>' + (opt.footer === false ? '' : '<div class="modal-foot"></div>');
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    var body = box.querySelector('.modal-body');
+    if (typeof opt.body === 'string') body.innerHTML = opt.body; else if (opt.body) body.appendChild(opt.body);
+    var foot = box.querySelector('.modal-foot');
+    var api = { el: box, body: body, foot: foot, close: close, setBusy: setBusy };
+    function close() {
+      if (!ov.parentNode) return;
+      ov.classList.remove('open');
+      var i = openModals.indexOf(api); if (i >= 0) openModals.splice(i, 1);
+      setTimeout(function () { ov.remove(); }, 180);
+      if (opt.onClose) opt.onClose();
+    }
+    function setBusy(b) { box.querySelectorAll('button').forEach(function (x) { if (!x.hasAttribute('data-close')) x.disabled = b; }); }
+    (opt.actions || []).forEach(function (a) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn ' + (a.cls || 'ghost'); b.innerHTML = (a.icon ? ic(a.icon) : '') + '<span>' + esc(a.label) + '</span>';
+      b.onclick = function () { a.onClick && a.onClick(api, b); };
+      if (a.id) b.id = a.id;
+      foot && foot.appendChild(b);
+    });
+    box.querySelector('[data-close]').onclick = close;
+    ov.addEventListener('mousedown', function (e) { if (e.target === ov) close(); });
+    openModals.push(api);
+    requestAnimationFrame(function () { ov.classList.add('open'); });
+    var f = box.querySelector('input:not([type=hidden]),textarea,select');
+    if (f && opt.focus !== false) setTimeout(function () { try { f.focus(); } catch (e) {} }, 60);
+    return api;
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && openModals.length) openModals[openModals.length - 1].close();
+  });
+
+  function confirmBox(message, o) {
+    o = o || {};
+    return new Promise(function (resolve) {
+      var done = false;
+      var m = modal({
+        title: o.title || 'تأیید', body: '<p class="lead">' + esc(message) + '</p>',
+        onClose: function () { if (!done) { done = true; resolve(false); } },
+        actions: [
+          { label: o.okText || 'تأیید', cls: o.danger ? 'danger' : 'primary', icon: o.danger ? 'trash' : 'check', onClick: function (a) { done = true; resolve(true); a.close(); } },
+          { label: 'انصراف', cls: 'ghost', onClick: function (a) { a.close(); } }
+        ], focus: false
+      });
+    });
+  }
+
+  /* ---------- تم ---------- */
+  var THEMES = [
+    { n: 'بنفش', h: 263, s: 85, l: 65 }, { n: 'صورتی', h: 330, s: 80, l: 62 }, { n: 'سبز', h: 145, s: 60, l: 48 },
+    { n: 'قرمز', h: 0, s: 78, l: 58 }, { n: 'نارنجی', h: 25, s: 90, l: 55 }, { n: 'زرد', h: 48, s: 95, l: 55 },
+    { n: 'فیروزه‌ای', h: 175, s: 75, l: 45 }, { n: 'آبی', h: 215, s: 85, l: 60 }, { n: 'نیلی', h: 235, s: 75, l: 62 },
+    { n: 'قهوه‌ای', h: 25, s: 45, l: 42 }, { n: 'آبی یخی', h: 195, s: 65, l: 72 }, { n: 'خاکستری', h: 220, s: 8, l: 65 }
+  ];
+  var SHADES = ['ملایم', 'مات', 'معمولی', 'تیره', 'پررنگ'], ADJ = [18, -5, 0, -12, -20];
+  var theme = { i: 0, s: 2 };
+  try {
+    var st = JSON.parse(localStorage.getItem('shn_theme') || 'null');
+    if (st && THEMES[st.i] && SHADES[st.s]) theme = st;
+  } catch (e) {}
+  function applyTheme() {
+    var t = THEMES[theme.i], l = Math.max(25, Math.min(82, t.l + ADJ[theme.s])), r = document.documentElement.style;
+    r.setProperty('--accent', 'hsl(' + t.h + ' ' + t.s + '% ' + l + '%)');
+    r.setProperty('--accent-ink', l > 60 ? '#14151d' : '#ffffff');
+    r.setProperty('--soft', 'hsla(' + t.h + ',' + t.s + '%,' + l + '%,.16)');
+    r.setProperty('--bg', 'hsl(' + t.h + ' ' + Math.min(t.s, 22) + '% 8%)');
+    r.setProperty('--card', 'hsl(' + t.h + ' ' + Math.min(t.s, 18) + '% 12.5%)');
+    r.setProperty('--card2', 'hsl(' + t.h + ' ' + Math.min(t.s, 18) + '% 16%)');
+    r.setProperty('--border', 'hsl(' + t.h + ' ' + Math.min(t.s, 16) + '% 24%)');
+    try { localStorage.setItem('shn_theme', JSON.stringify(theme)); } catch (e) {}
+    document.querySelectorAll('.swatch').forEach(function (b, i) { b.classList.toggle('selected', i === theme.i); });
+    document.querySelectorAll('.shade').forEach(function (b, i) {
+      b.style.background = 'hsl(' + t.h + ' ' + t.s + '% ' + Math.max(25, Math.min(82, t.l + ADJ[i])) + '%)';
+      b.classList.toggle('selected', i === theme.s);
+    });
+  }
+  applyTheme();
+  function paletteNode() {
+    var w = document.createElement('div'); w.className = 'palette-wrap';
+    var p = document.createElement('div'); p.className = 'palette';
+    THEMES.forEach(function (t, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'swatch'; b.title = t.n; b.setAttribute('aria-label', t.n);
+      b.style.background = 'hsl(' + t.h + ' ' + t.s + '% ' + t.l + '%)';
+      b.onclick = function () { theme.i = i; applyTheme(); }; p.appendChild(b);
+    });
+    var s = document.createElement('div'); s.className = 'shades';
+    SHADES.forEach(function (n, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'shade'; b.title = n; b.setAttribute('aria-label', n);
+      b.onclick = function () { theme.s = i; applyTheme(); }; s.appendChild(b);
+    });
+    w.appendChild(p); w.appendChild(s); setTimeout(applyTheme, 0); return w;
+  }
+
+  /* ---------- پشتیبانی ---------- */
+  function supportModal(kind) {
+    var isMsg = kind === 'message';
+    var rows = SUPPORT.map(function (n, i) {
+      return '<a class="support-row" href="' + (isMsg ? 'sms:' : 'tel:') + n + '"><span>' +
+        (i === 0 ? (isMsg ? 'برای پیام دادن به پشتیبانی' : 'برای تماس با پشتیبانی') : 'اگر پاسخ نگرفتید') +
+        '</span><strong dir="ltr">' + n + '</strong></a>';
+    }).join('');
+    modal({ title: isMsg ? 'پیام به پشتیبانی' : 'تماس با پشتیبانی', body: '<div class="support">' + rows + '</div>', footer: false, focus: false });
+  }
+
+  /* ---------- منوی سربرگ ---------- */
+  function mountMenu(btn, getItems) {
+    var pop = document.createElement('div'); pop.className = 'menu'; pop.hidden = true;
+    btn.parentNode.style.position = 'relative'; btn.parentNode.appendChild(pop);
+    btn.setAttribute('aria-haspopup', 'true'); btn.setAttribute('aria-expanded', 'false');
+    function close() { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    function render() {
+      pop.innerHTML = '';
+      getItems().forEach(function (it) {
+        if (it.sep) { var s = document.createElement('div'); s.className = 'menu-sep'; if (it.label) { s.className = 'menu-title'; s.textContent = it.label; } pop.appendChild(s); return; }
+        if (it.node) { pop.appendChild(it.node); return; }
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'menu-item' + (it.danger ? ' danger' : '');
+        b.innerHTML = ic(it.icon || 'forward') + '<span>' + esc(it.label) + '</span>';
+        b.onclick = function () { if (!it.keepOpen) close(); it.onClick && it.onClick(); };
+        pop.appendChild(b);
+      });
+    }
+    btn.onclick = function (e) { e.stopPropagation(); if (pop.hidden) { render(); pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); } else close(); };
+    document.addEventListener('click', function (e) { if (!pop.contains(e.target) && !btn.contains(e.target)) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    return { close: close, rerender: render };
+  }
+
+  /* ---------- نشست و نقش ---------- */
+  async function getSession() {
+    if (!sb) return null;
+    try { var r = await sb.auth.getSession(); return r.data && r.data.session; } catch (e) { return null; }
+  }
+  async function getProfile(uid) {
+    var r = await sb.from('profiles').select('*').eq('id', uid).maybeSingle();
+    if (r.error) throw r.error;
+    return r.data;
+  }
+  /* نگهبان صفحه: بدون ورود یا با نقش اشتباه به صفحه‌ی اصلی می‌رود */
+  async function requireRole(role) {
+    var s = await getSession();
+    if (!s) { location.replace('index.html'); return new Promise(function () {}); }
+    var p;
+    try { p = await getProfile(s.user.id); } catch (e) { fatal(errMsg(e)); return new Promise(function () {}); }
+    if (!p) { fatal('پروفایل حساب شما پیدا نشد. با پشتیبانی تماس بگیرید.'); return new Promise(function () {}); }
+    if (p.role !== role) {
+      location.replace(p.role === 'employee' ? 'employee_dashboard.html' : 'user-dashboard.html');
+      return new Promise(function () {});
+    }
+    return { session: s, profile: p };
+  }
+  function fatal(msg) {
+    document.body.innerHTML = '<div class="fatal"><div class="fatal-card">' + ic('warn') + '<h2>مشکلی پیش آمد</h2><p>' + esc(msg) +
+      '</p><a class="btn primary" href="index.html">بازگشت به صفحه‌ی اصلی</a></div></div>';
+  }
+  async function signOut(redirect) {
+    try { if (sb) await sb.auth.signOut(); } catch (e) {}
+    if (redirect !== false) location.replace('index.html');
+  }
+  function initials(p) {
+    var a = (p.first_name || '').trim()[0] || '', b = (p.last_name || '').trim()[0] || '';
+    return (a + b) || (p.email || '?')[0].toUpperCase();
+  }
+  function fullName(p) { return ((p.first_name || '') + ' ' + (p.last_name || '')).trim() || 'بدون نام'; }
+
+  /* ---------- نمایش آیتم‌های محتوا (مشترک بین پنل کارمند و کاربر) ---------- */
+  function safeUrl(u, allowData) {
+    u = String(u || '').trim();
+    if (!u) return '';
+    if (/^https?:\/\//i.test(u) || /^mailto:|^tel:/i.test(u)) return u;
+    if (allowData && /^data:(image\/(png|jpe?g|gif|webp)|audio\/[a-z0-9.+-]+)[;,]/i.test(u)) return u;
+    return '';
+  }
+  var KIND = { page: 'صفحه', card: 'کارت', writing: 'نوشته', link: 'دکمه‌ی لینک', dropdown: 'کشویی', audio: 'صوت' };
+  var KIND_ICON = { page: 'folder', card: 'card', writing: 'text', link: 'link', dropdown: 'list', audio: 'mic' };
+  function renderItem(it, onOpen) {
+    var el = document.createElement('article');
+    el.className = 'item item-' + it.kind;
+    var t = esc(it.title), b = esc(it.body).replace(/\n/g, '<br>');
+    if (it.kind === 'page') {
+      el.className += ' item-open'; el.tabIndex = 0; el.setAttribute('role', 'button');
+      el.innerHTML = '<div class="item-ic">' + ic(it.icon || 'folder') + '</div><div class="item-main"><h3>' + t + '</h3>' + (b ? '<p>' + b + '</p>' : '') + '</div><span class="item-go">' + ic('forward') + '</span>';
+      var go = function () { onOpen && onOpen(it); };
+      el.onclick = go; el.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+    } else if (it.kind === 'card') {
+      var img = safeUrl(it.image, true);
+      el.innerHTML = (img ? '<img class="item-img" alt="" loading="lazy" src="' + esc(img) + '">' : '') + '<div class="item-main"><h3>' + t + '</h3>' + (b ? '<p>' + b + '</p>' : '') + '</div>';
+      var im = el.querySelector('img'); if (im) im.onerror = function () { im.remove(); };
+    } else if (it.kind === 'writing') {
+      el.innerHTML = '<div class="item-main"><h3>' + t + '</h3><div class="writing">' + b + '</div></div>';
+    } else if (it.kind === 'link') {
+      var u = safeUrl(it.url);
+      el.innerHTML = '<div class="item-main"><h3>' + t + '</h3>' + (b ? '<p>' + b + '</p>' : '') + '</div>' +
+        (u ? '<a class="btn primary" target="_blank" rel="noopener noreferrer" href="' + esc(u) + '">' + ic('ext') + '<span>باز کردن</span></a>' : '<span class="badge muted">بدون نشانی</span>');
+    } else if (it.kind === 'dropdown') {
+      var opts = Array.isArray(it.options) ? it.options : [];
+      el.innerHTML = '<details><summary><span>' + t + '</span>' + ic('chevron') + '</summary>' + (b ? '<p class="muted">' + b + '</p>' : '') +
+        '<ul class="opts">' + opts.map(function (o) { return '<li>' + esc(o) + '</li>'; }).join('') + '</ul></details>';
+    } else if (it.kind === 'audio') {
+      var a = safeUrl(it.media, true);
+      el.innerHTML = '<div class="item-main"><h3>' + t + '</h3>' + (b ? '<p>' + b + '</p>' : '') + (a ? '<audio controls preload="none" src="' + esc(a) + '"></audio>' : '<span class="badge muted">فایل صوتی ندارد</span>') + '</div>';
+    }
+    return el;
+  }
+
+  window.SHN = {
+    sb: sb, URL: SUPABASE_URL, KEY: SUPABASE_KEY, connectError: connectError, $: $, esc: esc, toFa: toFa, faDigits: faDigits, errMsg: errMsg, fmtDate: fmtDate,
+    toast: toast, modal: modal, confirmBox: confirmBox, paletteNode: paletteNode, supportModal: supportModal, mountMenu: mountMenu,
+    getSession: getSession, getProfile: getProfile, requireRole: requireRole, signOut: signOut, initials: initials, fullName: fullName,
+    renderItem: renderItem, safeUrl: safeUrl, KIND: KIND, KIND_ICON: KIND_ICON, SUPPORT: SUPPORT, fatal: fatal
+  };
+  document.addEventListener('DOMContentLoaded', function () { window.icInit && icInit(); });
+})();
