@@ -19,6 +19,13 @@ alter table public.profiles add column if not exists status     text not null de
 alter table public.profiles add column if not exists access_all boolean not null default true;
 alter table public.profiles add column if not exists created_at timestamptz not null default now();
 
+-- پروفایلِ بدون حساب ورود را پاک و کلید خارجی را با «حذف زنجیره‌ای» دوباره می‌سازد
+-- (بدون این، حذف کاربر با خطای profiles_id_fkey رد می‌شود)
+delete from public.profiles p where not exists (select 1 from auth.users u where u.id = p.id);
+alter table public.profiles drop constraint if exists profiles_id_fkey;
+alter table public.profiles add constraint profiles_id_fkey
+  foreign key (id) references auth.users(id) on delete cascade;
+
 -- نقش‌ها/وضعیت‌های قدیمی (هر مقداری که بوده) به مقدارهای مجاز تبدیل می‌شوند
 update public.profiles set role = case when lower(coalesce(role,'')) in ('employee','admin','staff','manager') then 'employee' else 'user' end
   where role is distinct from case when lower(coalesce(role,'')) in ('employee','admin','staff','manager') then 'employee' else 'user' end;
@@ -233,6 +240,8 @@ language plpgsql security definer set search_path = public, auth as $$
 begin
   if not public.is_employee() then raise exception 'forbidden'; end if;
   if p_id = auth.uid() then raise exception 'cannot_delete_self'; end if;
+  delete from public.page_access where user_id = p_id;
+  delete from public.profiles where id = p_id;   -- کدها و دسترسی‌ها همراهش پاک می‌شوند
   delete from auth.users where id = p_id;
 end $$;
 
