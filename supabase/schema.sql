@@ -19,6 +19,11 @@ alter table public.profiles add column if not exists status     text not null de
 alter table public.profiles add column if not exists access_all boolean not null default true;
 alter table public.profiles add column if not exists created_at timestamptz not null default now();
 
+-- نقش‌ها/وضعیت‌های قدیمی (هر مقداری که بوده) به مقدارهای مجاز تبدیل می‌شوند
+update public.profiles set role = case when lower(coalesce(role,'')) in ('employee','admin','staff','manager') then 'employee' else 'user' end
+  where role is distinct from case when lower(coalesce(role,'')) in ('employee','admin','staff','manager') then 'employee' else 'user' end;
+update public.profiles set status = 'active' where status is null or status not in ('active','blocked');
+
 alter table public.profiles drop constraint if exists profiles_role_chk;
 alter table public.profiles add  constraint profiles_role_chk   check (role in ('user','employee'));
 alter table public.profiles drop constraint if exists profiles_status_chk;
@@ -114,21 +119,34 @@ begin
           coalesce(new.raw_user_meta_data->>'phone',''))
   on conflict (id) do nothing;
   return new;
+exception when others then
+  raise warning 'handle_new_user: %', sqlerrm;
+  return new;
 end $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- کاربران قدیمیِ بدون پروفایل / با مشخصات خالی را کامل می‌کند
-insert into public.profiles (id, email, role)
-  select u.id, u.email, 'user' from auth.users u
-  where not exists (select 1 from public.profiles p where p.id = u.id);
-update public.profiles p set
-  first_name = coalesce(nullif(p.first_name,''), u.raw_user_meta_data->>'first_name', ''),
-  last_name  = coalesce(nullif(p.last_name,''),  u.raw_user_meta_data->>'last_name',  ''),
-  phone      = coalesce(nullif(p.phone,''),      u.raw_user_meta_data->>'phone',      ''),
-  email      = coalesce(p.email, u.email)
-from auth.users u where u.id = p.id;
+-- کاربران قدیمیِ بدون پروفایل / با مشخصات خالی را کامل می‌کند (اگر خطا داد، بقیه‌ی نصب متوقف نمی‌شود)
+do $$
+begin
+  insert into public.profiles (id, email, role)
+    select u.id, u.email, 'user' from auth.users u
+    where not exists (select 1 from public.profiles p where p.id = u.id);
+exception when others then
+  raise notice 'ساخت پروفایل برای کاربران قدیمی انجام نشد: %', sqlerrm;
+end $$;
+do $$
+begin
+  update public.profiles p set
+    first_name = coalesce(nullif(p.first_name,''), u.raw_user_meta_data->>'first_name', ''),
+    last_name  = coalesce(nullif(p.last_name,''),  u.raw_user_meta_data->>'last_name',  ''),
+    phone      = coalesce(nullif(p.phone,''),      u.raw_user_meta_data->>'phone',      ''),
+    email      = coalesce(p.email, u.email)
+  from auth.users u where u.id = p.id;
+exception when others then
+  raise notice 'تکمیل مشخصات کاربران قدیمی انجام نشد: %', sqlerrm;
+end $$;
 
 -- ---------- ۷) امنیت سطح ردیف (RLS) ----------
 alter table public.profiles       enable row level security;
@@ -245,7 +263,11 @@ grant select on public.profiles, public.pages, public.page_access to authenticat
 grant select, insert, update, delete on public.pages, public.employee_codes to authenticated;
 
 -- ============================================================
+--  اگر در اجرا خطایی دیدید، متن کامل خطا را بفرستید.
 --  اولین کارمند را دستی بسازید (یک‌بار):
 --    update public.profiles set role = 'employee' where email = 'ایمیل-شما@example.com';
 --  بعد از آن همه‌چیز از داخل پنل کارمند مدیریت می‌شود.
 -- ============================================================
+
+-- به API اطلاع می‌دهد جدول‌ها و توابع تازه را بشناسد (اگر پیام «جدول ساخته نشده» ماند)
+notify pgrst, 'reload schema';

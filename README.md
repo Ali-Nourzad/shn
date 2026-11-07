@@ -3,7 +3,7 @@
 سایت ایستا (HTML/CSS/JS) + پایگاه داده‌ی Supabase.
 
 ## راه‌اندازی (یک‌بار)
-1. در Supabase > SQL Editor فایل `supabase/schema.sql` را اجرا کنید (چندبار اجرا هم بی‌خطر است).
+1. در Supabase > SQL Editor فایل `supabase/schema.sql` را کامل کپی و **Run** کنید (چندبار اجرا هم بی‌خطر است). باید پایانش «Success» ببینید. بعد در Table Editor بررسی کنید جدول‌های `pages`، `page_access` و `employee_codes` ساخته شده باشند. اگر صفحه‌ی مدیریت پیام «جدول‌ها ساخته نشده‌اند» (خطای 404 روی pages) داد، یعنی این مرحله انجام نشده یا خطا داده؛ SQL Editor متن خطا را نشان می‌دهد.
 2. در Authentication > Providers > Email: برای ساده‌تر شدن، «Confirm email» را خاموش کنید (کاربرانی که کارمند می‌سازد در هر صورت تأییدشده ساخته می‌شوند).
 3. اولین کارمند را دستی بسازید: ابتدا از صفحه‌ی اصلی (کارت «کاربر») ثبت‌نام کنید، سپس در SQL Editor:
    `update public.profiles set role = 'employee' where email = 'ایمیل-شما';`
