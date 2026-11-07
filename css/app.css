@@ -1,5 +1,4 @@
 /* س.ح.ن — استایل مشترک */
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&display=swap');
 :root{
   --accent:hsl(263 85% 65%);--accent-ink:#fff;--soft:hsla(263,85%,65%,.16);
   --bg:hsl(263 22% 8%);--card:hsl(263 18% 12.5%);--card2:hsl(263 18% 16%);--border:hsl(263 16% 24%);

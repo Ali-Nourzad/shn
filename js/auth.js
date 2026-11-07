@@ -143,8 +143,9 @@
     };
   }
 
-  $('cardUser').onclick = openUser;
-  $('cardEmployee').onclick = openEmployee;
+  function needSb(fn) { return function () { if (!sb) return S.toast(S.connectError || 'اتصال به سرور برقرار نیست.', 'error'); fn(); }; }
+  $('cardUser').onclick = needSb(openUser);
+  $('cardEmployee').onclick = needSb(openEmployee);
 
   /* اگر قبلاً وارد شده بود، میان‌بر نشان بده */
   (async function () {
