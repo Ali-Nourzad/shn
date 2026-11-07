@@ -76,10 +76,10 @@
 
   /* ---------- خانه ---------- */
   E.views.home = async function () {
-    var res = await Promise.all([sb.from('profiles').select('id,role,status,access_all'), E.loadPages(), sb.from('employee_codes').select('id,uses,max_uses')]);
+    var res = await Promise.all([sb.from('profiles').select('id,role,status,access_all'), E.loadPages(), sb.from('employee_codes').select('id')]);
     if (res[0].error) throw res[0].error;
     var ppl = res[0].data || [], users = ppl.filter(function (p) { return p.role === 'user'; });
-    var codes = res[2].data || [], free = codes.filter(function (c) { return !c.max_uses || c.uses < c.max_uses; }).length;
+    var free = (res[2].data || []).length;
     var app = $('app');
     app.innerHTML =
       '<div class="page-head fade"><div><h1>خوش آمدید' + (E.me.first_name ? '، ' + S.esc(E.me.first_name) : '') + '</h1><p class="sub">همه‌چیز را از اینجا مدیریت کنید.</p></div></div>' +
@@ -87,9 +87,9 @@
         '<div class="stat"><b>' + S.toFa(users.length) + '</b><span>کاربر ثبت‌شده</span></div>' +
         '<div class="stat"><b>' + S.toFa(users.filter(function (u) { return u.status === 'blocked'; }).length) + '</b><span>کاربر مسدود</span></div>' +
         '<div class="stat"><b>' + S.toFa(E.sections().length) + '</b><span>صفحه‌ی کاربر</span></div>' +
-        '<div class="stat"><b>' + S.toFa(free) + '</b><span>کد کارمند فعال</span></div></div>' +
+        '<div class="stat"><b>' + S.toFa(free) + '</b><span>کارمند (کد فعال)</span></div></div>' +
       '<div class="cards">' +
-        '<a class="tile fade" href="#/people"><div class="tile-ic">' + ic('users') + '</div><h3>افراد</h3><p>افزودن، ویرایش و حذف کاربران؛ تعیین اینکه هر کاربر کدام صفحه‌ها را ببیند؛ مدیریت کارمندان و کدها.</p></a>' +
+        '<a class="tile fade" href="#/people"><div class="tile-ic">' + ic('users') + '</div><h3>افراد</h3><p>افزودن، ویرایش و حذف کاربران؛ تعیین اینکه هر کاربر کدام صفحه‌ها را ببیند؛ مدیریت کارمندان.</p></a>' +
         '<a class="tile fade" href="#/pages"><div class="tile-ic">' + ic('grid') + '</div><h3>صفحه‌های کاربر</h3><p>ساخت صفحه، کارت، نوشته، دکمه، منوی کشویی و صوت برای پنل کاربران.</p></a>' +
       '</div>';
   };

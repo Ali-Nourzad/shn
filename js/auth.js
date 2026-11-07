@@ -112,38 +112,31 @@
     };
   }
 
-  /* ---------- کارمند ---------- */
+  /* ---------- کارمند: فقط با کد ---------- */
   function openEmployee() {
     var wrap = document.createElement('div');
     wrap.innerHTML =
       '<form id="fEmp" novalidate>' +
-      '<div class="field"><label for="eEmail">ایمیل</label><input id="eEmail" type="email" placeholder="example@gmail.com" autocomplete="email" required></div>' +
-      pwField('ePass', 'رمز عبور', 'رمز عبور', 'current-password') +
-      '<div class="field"><label for="eCode">کد کارمند <span class="muted">(فقط برای اولین ورود)</span></label><div class="pw">' +
-      '<input id="eCode" class="ltr" type="password" placeholder="اگر قبلاً وارد شده‌اید لازم نیست" autocomplete="off">' +
+      '<div class="field"><label for="eCode">کد کارمند</label><div class="pw">' +
+      '<input id="eCode" class="ltr" type="password" placeholder="مثلاً ABCD-EFGH-JKLM" autocomplete="off" spellcheck="false" required>' +
       '<button type="button" class="eye" data-eye="eCode" aria-label="نمایش کد">' + ic('eye') + '</button></div>' +
-      '<div class="hint">اگر حساب کاربری ندارید، ابتدا از کارت «کاربر» ثبت‌نام کنید؛ بعد با کدی که کارمند دیگری ساخته اینجا وارد شوید.</div></div>' +
+      '<div class="hint">کد را مدیر یا یکی از کارمندان به شما می‌دهد.</div></div>' +
       '<button class="btn primary wide" type="submit">ورود</button><div class="msg" aria-live="polite"></div></form>';
-    S.modal({ title: 'کارمند', body: wrap, footer: false });
+    S.modal({ title: 'ورود کارمند', body: wrap, footer: false });
     wireEyes(wrap);
     var f = wrap.querySelector('#fEmp');
     f.onsubmit = async function (e) {
       e.preventDefault();
-      var email = wrap.querySelector('#eEmail').value.trim(), pass = wrap.querySelector('#ePass').value, code = wrap.querySelector('#eCode').value.trim();
-      var btn = f.querySelector('[type=submit]');
-      if (!email || !pass) return msg(f, 'ایمیل و رمز عبور را وارد کنید.', 'error');
+      var code = wrap.querySelector('#eCode').value.trim(), btn = f.querySelector('[type=submit]');
+      if (code.length < 8) return msg(f, 'کد کارمند را کامل وارد کنید.', 'error');
       btn.disabled = true; msg(f, 'در حال بررسی…');
       try {
-        var r = await sb.auth.signInWithPassword({ email: email, password: pass });
-        if (r.error) throw r.error;
+        var cr = S.employeeCreds(code);
+        var r = await sb.auth.signInWithPassword({ email: cr.email, password: cr.password });
+        if (r.error) { if (/invalid login/i.test(r.error.message || '')) throw new Error('کد کارمند اشتباه است.'); throw r.error; }
         var p = await profileOf(r.data.user);
-        if (p.status === 'blocked') { await S.signOut(false); return msg(f, blockedText(), 'error'); }
-        if (p.role !== 'employee') {
-          if (!code) { await S.signOut(false); return msg(f, 'این حساب کارمند نیست. اگر کد کارمند دارید در فیلد «کد کارمند» وارد کنید.', 'error'); }
-          var rc = await sb.rpc('redeem_employee_code', { p_code: code });
-          if (rc.error) throw rc.error;
-          if (!rc.data) { await S.signOut(false); return msg(f, 'کد کارمند اشتباه است یا قبلاً مصرف شده.', 'error'); }
-        }
+        if (p.role !== 'employee' || p.status === 'blocked') { await S.signOut(false); return msg(f, 'این کد معتبر نیست.', 'error'); }
+        try { await sb.rpc('touch_login'); } catch (x) {}
         location.href = 'employee_dashboard.html';
       } catch (err) { msg(f, S.errMsg(err), 'error'); }
       finally { btn.disabled = false; }

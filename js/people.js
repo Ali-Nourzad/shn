@@ -194,52 +194,36 @@
     }
   }
 
-  /* ================= کارمندان و کدها ================= */
+  /* ================= کارمندان (هر کارمند = یک کد) ================= */
   async function staffView() {
     var cr = await sb.from('employee_codes').select('*').order('created_at', { ascending: false });
     if (cr.error) throw cr.error;
-    var codes = cr.data || [], staff = ST.people.filter(function (p) { return p.role === 'employee'; });
+    var codes = cr.data || [], byUser = {}; codes.forEach(function (c) { byUser[c.user_id] = c; });
+    var staff = ST.people.filter(function (p) { return p.role === 'employee'; });
     var box = $('pbody');
-    box.innerHTML =
-      '<div class="panel fade"><div class="page-head" style="margin-bottom:12px"><h2 style="margin:0">کارمندان</h2></div><div class="people" id="slist"></div></div>' +
-      '<div class="panel fade"><div class="page-head" style="margin-bottom:12px"><div><h2 style="margin:0">کدهای کارمند</h2><p class="sub" style="font-size:12.5px">کسی که ثبت‌نام کرده با یکی از این کدها (در قسمت ورود کارمند) به کارمند تبدیل می‌شود.</p></div>' +
-      '<button class="btn primary" id="addC" type="button">' + ic('plus') + '<span>ساخت کد</span></button></div><div id="clist"></div></div>';
-    var sl = $('slist');
-    staff.forEach(function (p) {
-      var me = p.id === E.me.id, row = document.createElement('div'); row.className = 'person';
-      row.style.gridTemplateColumns = 'auto minmax(0,1fr) auto';
-      row.innerHTML = '<div class="avatar">' + S.esc(S.initials(p)) + '</div><div class="who-t" style="min-width:0"><div class="nm">' + S.esc(S.fullName(p)) + (me ? ' <span class="badge acc">شما</span>' : '') + '</div><div class="em">' + S.esc(p.email || '') + '</div></div>' +
-        '<div class="acts">' + (me ? '' : '<button class="btn sm" data-a="demote" type="button">' + ic('user') + '<span>تبدیل به کاربر</span></button><button class="btn sm icon danger" data-a="del" type="button" aria-label="حذف">' + ic('trash') + '</button>') + '</div>';
-      row.querySelectorAll('[data-a]').forEach(function (b) {
-        b.onclick = async function () {
-          if (b.dataset.a === 'demote') {
-            if (!(await S.confirmBox('«' + S.fullName(p) + '» دیگر کارمند نباشد و کاربر عادی شود؟', { okText: 'تبدیل کن' }))) return;
-            var r = await saveRpc(p, { role: 'user' }); if (r.error) return S.toast(S.errMsg(r.error), 'error');
-            S.toast('به کاربر عادی تبدیل شد.', 'success'); refresh();
-          } else {
-            if (!(await S.confirmBox('حساب «' + S.fullName(p) + '» برای همیشه حذف شود؟', { okText: 'حذف کامل', danger: true }))) return;
-            var d = await sb.rpc('admin_delete_person', { p_id: p.id }); if (d.error) return S.toast(S.errMsg(d.error), 'error');
-            S.toast('حذف شد.', 'success'); refresh();
-          }
-        };
-      });
-      sl.appendChild(row);
-    });
+    box.innerHTML = '<div class="panel fade"><div class="page-head" style="margin-bottom:12px"><div><h2 style="margin:0">کارمندان</h2>' +
+      '<p class="sub" style="font-size:12.5px">هر کارمند فقط با «کد» وارد می‌شود. حذف کد، دسترسی همان کارمند را فوراً می‌بندد.</p></div>' +
+      '<button class="btn primary" id="addC" type="button">' + ic('plus') + '<span>کارمند جدید (ساخت کد)</span></button></div><div id="clist"></div></div>';
     var cl = $('clist');
-    if (!codes.length) cl.innerHTML = '<div class="empty" style="padding:24px">هنوز کدی نساخته‌اید.</div>';
-    codes.forEach(function (c) {
-      var left = c.max_uses === 0 ? 'نامحدود' : S.toFa(Math.max(0, c.max_uses - c.uses)) + ' بار مانده', dead = c.max_uses !== 0 && c.uses >= c.max_uses;
+    if (!staff.length) cl.innerHTML = '<div class="empty" style="padding:24px">کارمندی ثبت نشده است.</div>';
+    staff.forEach(function (p) {
+      var c = byUser[p.id], me = p.id === E.me.id, shown = false;
       var row = document.createElement('div'); row.className = 'code-row';
-      row.innerHTML = '<div><code>' + S.esc(c.code) + '</code><div class="muted" style="font-size:11.5px">ساخته‌شده: ' + S.fmtDate(c.created_at) + '</div></div>' +
-        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge ' + (dead ? 'bad' : 'ok') + '">' + (dead ? 'مصرف‌شده' : left) + '</span>' +
-        '<button class="btn sm icon" data-a="copy" type="button" aria-label="کپی">' + ic('copy') + '</button><button class="btn sm icon danger" data-a="del" type="button" aria-label="حذف">' + ic('trash') + '</button></div>';
-      row.querySelector('[data-a=copy]').onclick = async function () {
-        try { await navigator.clipboard.writeText(c.code); S.toast('کد کپی شد.', 'success'); } catch (e) { S.toast('کپی خودکار نشد؛ کد را دستی کپی کنید.', 'error'); }
-      };
-      row.querySelector('[data-a=del]').onclick = async function () {
-        if (!(await S.confirmBox('این کد حذف شود؟', { danger: true, okText: 'حذف' }))) return;
-        var d = await sb.from('employee_codes').delete().eq('id', c.id); if (d.error) return S.toast(S.errMsg(d.error), 'error');
-        S.toast('کد حذف شد.', 'success'); refresh();
+      row.innerHTML = '<div style="min-width:0"><div style="font-weight:700">' + S.esc(c ? c.label || 'بدون نام' : S.fullName(p)) + (me ? ' <span class="badge acc">شما</span>' : '') + '</div>' +
+        (c ? '<code class="cv">••••-••••-••••</code>' : '<div class="muted" style="font-size:12px">حساب قدیمی (بدون کد) — ' + S.esc(p.email || '') + '</div>') +
+        '<div class="muted" style="font-size:11.5px">ساخته‌شده: ' + S.fmtDate(p.created_at) + (c ? ' · آخرین ورود: ' + (c.last_login_at ? S.fmtDate(c.last_login_at) : 'هنوز نه') : '') + '</div></div>' +
+        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+        (c ? '<button class="btn sm icon" data-a="eye" type="button" aria-label="نمایش کد">' + ic('eye') + '</button><button class="btn sm icon" data-a="copy" type="button" aria-label="کپی کد">' + ic('copy') + '</button>' : '') +
+        (me ? '' : '<button class="btn sm icon danger" data-a="del" type="button" aria-label="حذف کارمند">' + ic('trash') + '</button>') + '</div>';
+      var eye = row.querySelector('[data-a=eye]');
+      if (eye) eye.onclick = function () { shown = !shown; row.querySelector('.cv').textContent = shown ? c.code : '••••-••••-••••'; eye.innerHTML = ic(shown ? 'eye-off' : 'eye'); };
+      var cp = row.querySelector('[data-a=copy]');
+      if (cp) cp.onclick = async function () { try { await navigator.clipboard.writeText(c.code); S.toast('کد کپی شد.', 'success'); } catch (e) { S.toast('کپی خودکار نشد؛ کد را با دکمه‌ی چشم نشان دهید و دستی کپی کنید.', 'error'); } };
+      var del = row.querySelector('[data-a=del]');
+      if (del) del.onclick = async function () {
+        if (!(await S.confirmBox('«' + (c ? c.label || 'این کارمند' : S.fullName(p)) + '» حذف شود؟ کدش از کار می‌افتد و دیگر نمی‌تواند وارد شود.', { okText: 'حذف کارمند', danger: true, title: 'حذف کارمند' }))) return;
+        var d = await sb.rpc('admin_delete_person', { p_id: p.id }); if (d.error) return S.toast(S.errMsg(d.error), 'error');
+        S.toast('کارمند حذف شد.', 'success'); refresh();
       };
       cl.appendChild(row);
     });
@@ -247,26 +231,28 @@
   }
 
   function genCode() {
-    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = '', a = new Uint32Array(10);
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = '', a = new Uint32Array(12);
     (window.crypto || window.msCrypto).getRandomValues(a);
-    for (var i = 0; i < 10; i++) { out += chars[a[i] % chars.length]; if (i === 4) out += '-'; }
+    for (var i = 0; i < 12; i++) { out += chars[a[i] % chars.length]; if (i === 3 || i === 7) out += '-'; }
     return out;
   }
   function codeModal() {
     var w = document.createElement('div');
-    w.innerHTML = '<div class="field"><label>کد</label><div style="display:flex;gap:8px"><input id="cc" class="ltr" autocomplete="off" style="flex:1"><button type="button" class="btn" id="cg">ساخت خودکار</button></div></div>' +
-      '<div class="field"><label>تعداد دفعات قابل استفاده</label><select id="cm"><option value="1">یک‌بار مصرف (پیشنهادی)</option><option value="5">۵ بار</option><option value="0">نامحدود</option></select></div><div class="msg" id="cmsg"></div>';
+    w.innerHTML = '<div class="field"><label>نام کارمند (برای شناسایی خودتان)</label><input id="cl" maxlength="60" autocomplete="off" placeholder="مثلاً سارا"></div>' +
+      '<div class="field"><label>کد ورود</label><div style="display:flex;gap:8px"><input id="cc" class="ltr" autocomplete="off" spellcheck="false" style="flex:1"><button type="button" class="btn" id="cg">ساخت خودکار</button></div>' +
+      '<div class="hint">حداقل ۸ کاراکتر (حرف و عدد). هر کسی این کد را داشته باشد وارد پنل مدیریت می‌شود؛ مثل رمز عبور از آن مراقبت کنید.</div></div><div class="msg" id="cmsg"></div>';
     w.querySelector('#cc').value = genCode();
     w.querySelector('#cg').onclick = function () { w.querySelector('#cc').value = genCode(); };
     S.modal({
-      title: 'ساخت کد کارمند', body: w, actions: [
-        { label: 'ثبت کد', cls: 'primary', icon: 'check', onClick: async function (m) {
-          var code = w.querySelector('#cc').value.trim(), msg = w.querySelector('#cmsg');
-          if (code.length < 4) { msg.className = 'msg error'; msg.textContent = 'کد باید حداقل ۴ کاراکتر باشد.'; return; }
+      title: 'کارمند جدید', body: w, actions: [
+        { label: 'ساخت کارمند', cls: 'primary', icon: 'check', onClick: async function (m) {
+          var label = w.querySelector('#cl').value.trim(), code = w.querySelector('#cc').value.trim().toUpperCase(), msg = w.querySelector('#cmsg');
+          if (!label) { msg.className = 'msg error'; msg.textContent = 'نام کارمند را بنویسید.'; return; }
+          if (code.length < 8 || !/^[A-Z0-9-]+$/.test(code)) { msg.className = 'msg error'; msg.textContent = 'کد باید حداقل ۸ کاراکتر و فقط شامل حرف انگلیسی، عدد و خط تیره باشد.'; return; }
           m.setBusy(true);
-          var r = await sb.from('employee_codes').insert({ code: code, max_uses: parseInt(w.querySelector('#cm').value, 10) });
+          var r = await sb.rpc('admin_create_employee', { p_label: label, p_code: code });
           if (r.error) { m.setBusy(false); msg.className = 'msg error'; msg.textContent = S.errMsg(r.error); return; }
-          S.toast('کد ثبت شد.', 'success'); m.close(); refresh();
+          S.toast('کارمند ساخته شد. کد را به او بدهید: ' + code, 'success'); m.close(); refresh();
         } },
         { label: 'انصراف', onClick: function (m) { m.close(); } }
       ]

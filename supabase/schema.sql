@@ -77,18 +77,22 @@ create table if not exists public.page_access (
   primary key (user_id, page_id)
 );
 
--- ---------- ۴) کدهای کارمند ----------
-create table if not exists public.employee_codes (
+-- ---------- ۴) کارمندان (هر کارمند = یک کد) ----------
+-- ورود کارمند فقط با «کد» است. برای هر کد یک حساب پنهان ساخته می‌شود
+-- (ایمیل و رمزش از روی همان کد محاسبه می‌شود) و نقشش «کارمند» است.
+-- حذف کد = حذف حساب = قطع فوری دسترسی.
+drop function if exists public.redeem_employee_code(text);
+drop table if exists public.employee_codes;
+create table public.employee_codes (
   id uuid primary key default gen_random_uuid(),
+  user_id uuid not null unique references public.profiles(id) on delete cascade,
+  label text not null default '',
   code text not null,
-  max_uses int not null default 1,        -- 0 = نامحدود
-  uses int not null default 0,
-  used_by uuid references public.profiles(id) on delete set null,
-  used_at timestamptz,
-  created_by uuid default auth.uid(),
-  created_at timestamptz not null default now()
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  last_login_at timestamptz
 );
-create unique index if not exists employee_codes_code_uq on public.employee_codes (lower(code));
+create unique index employee_codes_code_uq on public.employee_codes (upper(code));
 
 -- ---------- ۵) توابع کمکی ----------
 create or replace function public.is_employee() returns boolean
@@ -232,21 +236,56 @@ begin
   delete from auth.users where id = p_id;
 end $$;
 
--- ورود کارمند با کد (کد مصرف می‌شود)
-create or replace function public.redeem_employee_code(p_code text) returns boolean
-language plpgsql security definer set search_path = public as $$
-declare c public.employee_codes%rowtype;
+-- ایمیل/رمز پنهانِ هر کد (باید دقیقاً با js/core.js یکی باشد)
+create or replace function public.employee_email(p_code text) returns text
+language sql immutable set search_path = public, extensions as $$
+  select 'e' || substr(encode(extensions.digest(convert_to(upper(trim(p_code)), 'UTF8'), 'sha256'), 'hex'), 1, 24) || '@staff.shn.invalid';
+$$;
+
+-- ساخت حساب کارمند (داخلی؛ مستقیم قابل‌فراخوانی از مرورگر نیست)
+create or replace function public._create_employee(p_label text, p_code text, p_by uuid) returns uuid
+language plpgsql security definer set search_path = public, auth, extensions as $$
+declare uid uuid; old uuid; em text := public.employee_email(p_code); c text := upper(trim(p_code));
 begin
-  if auth.uid() is null then raise exception 'auth_required'; end if;
-  select * into c from public.employee_codes
-   where lower(code) = lower(trim(p_code)) and (max_uses = 0 or uses < max_uses)
-   for update;
-  if not found then return false; end if;
-  update public.employee_codes
-     set uses = uses + 1, used_by = auth.uid(), used_at = now() where id = c.id;
-  update public.profiles set role = 'employee', status = 'active' where id = auth.uid();
-  return true;
+  if length(c) < 8 then raise exception 'code_too_short'; end if;
+  if exists (select 1 from public.employee_codes where upper(code) = c) then raise exception 'duplicate key'; end if;
+  select id into old from auth.users where email = em;
+  if old is not null then
+    uid := old;   -- حساب از اجرای قبلی مانده؛ دوباره استفاده می‌شود
+    update auth.users set encrypted_password = extensions.crypt('shn:' || c, extensions.gen_salt('bf')) where id = uid;
+  else
+  uid := gen_random_uuid();
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+      confirmation_token, email_change, email_change_token_new, recovery_token)
+  values ('00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', em,
+      extensions.crypt('shn:' || c, extensions.gen_salt('bf')), now(),
+      '{"provider":"email","providers":["email"]}'::jsonb,
+      jsonb_build_object('first_name', coalesce(p_label,''), 'staff', true), now(), now(), '', '', '', '');
+  insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (gen_random_uuid(), uid, uid::text,
+      jsonb_build_object('sub', uid::text, 'email', em, 'email_verified', true), 'email', now(), now(), now());
+  end if;
+  insert into public.profiles (id, email, role, first_name) values (uid, em, 'employee', coalesce(p_label,''))
+    on conflict (id) do update set role = 'employee', first_name = excluded.first_name, status = 'active';
+  insert into public.employee_codes (user_id, label, code, created_by) values (uid, coalesce(p_label,''), c, p_by);
+  return uid;
 end $$;
+revoke all on function public._create_employee(text, text, uuid) from public, anon, authenticated;
+
+-- ساخت کارمند جدید از پنل (فقط کارمندان)
+create or replace function public.admin_create_employee(p_label text, p_code text) returns uuid
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_employee() then raise exception 'forbidden'; end if;
+  return public._create_employee(p_label, p_code, auth.uid());
+end $$;
+
+-- ثبت زمان آخرین ورود
+create or replace function public.touch_login() returns void
+language sql security definer set search_path = public as $$
+  update public.employee_codes set last_login_at = now() where user_id = auth.uid();
+$$;
 
 -- ویرایش مشخصات توسط خود کاربر
 create or replace function public.update_my_profile(p_first text, p_last text, p_phone text) returns void
@@ -257,17 +296,23 @@ $$;
 
 grant execute on function public.is_employee(), public.can_view_root(uuid),
   public.admin_save_person(uuid,text,text,text,text,text,text,boolean,uuid[],text,boolean),
-  public.admin_delete_person(uuid), public.redeem_employee_code(text),
+  public.admin_delete_person(uuid), public.admin_create_employee(text,text), public.touch_login(),
   public.update_my_profile(text,text,text) to authenticated;
 grant select on public.profiles, public.pages, public.page_access to authenticated;
-grant select, insert, update, delete on public.pages, public.employee_codes to authenticated;
+grant select, insert, update, delete on public.pages to authenticated;
+grant select, delete on public.employee_codes to authenticated;
+
+-- ---------- ۹) کد کارمند اول ----------
+-- با همین کد از کارت «کارمند» در سایت وارد شوید، بعد از پنل کدهای دیگر بسازید
+-- و (اگر خواستید) همین کد را حذف کنید. اگر قبلاً ساخته شده باشد دوباره ساخته نمی‌شود.
+do $$
+begin
+  if not exists (select 1 from public.employee_codes where upper(code) = 'F4Z2-KE9H-T643') then
+    perform public._create_employee('کارمند اول', 'F4Z2-KE9H-T643', null);
+  end if;
+end $$;
 
 -- ============================================================
+--  کد کارمند اول:  F4Z2-KE9H-T643
 --  اگر در اجرا خطایی دیدید، متن کامل خطا را بفرستید.
---  اولین کارمند را دستی بسازید (یک‌بار):
---    update public.profiles set role = 'employee' where email = 'ایمیل-شما@example.com';
---  بعد از آن همه‌چیز از داخل پنل کارمند مدیریت می‌شود.
 -- ============================================================
-
--- به API اطلاع می‌دهد جدول‌ها و توابع تازه را بشناسد (اگر پیام «جدول ساخته نشده» ماند)
-notify pgrst, 'reload schema';

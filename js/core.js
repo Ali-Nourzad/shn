@@ -37,6 +37,7 @@
       [/forbidden/i, 'اجازه‌ی این کار را ندارید.'],
       [/cannot_delete_self/i, 'حساب خودتان را نمی‌توانید حذف کنید.'],
       [/duplicate key|unique/i, 'این مورد قبلاً ثبت شده است.'],
+      [/code_too_short/i, 'کد باید حداقل ۸ کاراکتر باشد.'],
       [/relation .* does not exist|could not find the (table|function)|schema cache/i, 'جدول‌های پایگاه داده ساخته نشده‌اند؛ فایل supabase/schema.sql را در Supabase اجرا کنید.'],
       [/failed to fetch|networkerror|load failed/i, 'ارتباط با سرور برقرار نشد.']
     ];
@@ -202,6 +203,33 @@
     return { close: close, rerender: render };
   }
 
+  /* ---------- کد کارمند → ایمیل/رمز پنهان (همان فرمولِ تابع employee_email در SQL) ---------- */
+  function sha256hex(str) {
+    var m = unescape(encodeURIComponent(str)), K = [], H = [], i, j;
+    var rr = function (x, n) { return (x >>> n) | (x << (32 - n)); }, p = 2, c = 0;
+    function frac(x) { return ((x - Math.floor(x)) * 4294967296) | 0; }
+    while (c < 64) { var pr = true; for (j = 2; j * j <= p; j++) if (p % j === 0) { pr = false; break; } if (pr) { if (c < 8) H[c] = frac(Math.pow(p, .5)); K[c++] = frac(Math.pow(p, 1 / 3)); } p++; }
+    var bytes = [], len = m.length; for (i = 0; i < len; i++) bytes.push(m.charCodeAt(i));
+    bytes.push(0x80); while (bytes.length % 64 !== 56) bytes.push(0);
+    var bl = len * 8; for (i = 7; i >= 0; i--) bytes.push(i > 3 ? 0 : (bl >>> (i * 8)) & 255);
+    for (var o = 0; o < bytes.length; o += 64) {
+      var w = [], a = H.slice();
+      for (i = 0; i < 64; i++) {
+        if (i < 16) w[i] = (bytes[o + 4 * i] << 24) | (bytes[o + 4 * i + 1] << 16) | (bytes[o + 4 * i + 2] << 8) | bytes[o + 4 * i + 3];
+        else { var s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10); w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0; }
+        var S1 = rr(a[4], 6) ^ rr(a[4], 11) ^ rr(a[4], 25), ch = (a[4] & a[5]) ^ (~a[4] & a[6]), t1 = (a[7] + S1 + ch + K[i] + w[i]) | 0;
+        var S0 = rr(a[0], 2) ^ rr(a[0], 13) ^ rr(a[0], 22), mj = (a[0] & a[1]) ^ (a[0] & a[2]) ^ (a[1] & a[2]), t2 = (S0 + mj) | 0;
+        a = [(t1 + t2) | 0, a[0], a[1], a[2], (a[3] + t1) | 0, a[4], a[5], a[6]];
+      }
+      for (i = 0; i < 8; i++) H[i] = (H[i] + a[i]) | 0;
+    }
+    return H.map(function (x) { return ('00000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
+  }
+  function employeeCreds(code) {
+    var c = String(code || '').trim().toUpperCase();
+    return { email: 'e' + sha256hex(c).slice(0, 24) + '@staff.shn.invalid', password: 'shn:' + c };
+  }
+
   /* ---------- نشست و نقش ---------- */
   async function getSession() {
     if (!sb) return null;
@@ -283,7 +311,7 @@
     sb: sb, URL: SUPABASE_URL, KEY: SUPABASE_KEY, connectError: connectError, $: $, esc: esc, toFa: toFa, faDigits: faDigits, errMsg: errMsg, fmtDate: fmtDate,
     toast: toast, modal: modal, confirmBox: confirmBox, paletteNode: paletteNode, supportModal: supportModal, mountMenu: mountMenu,
     getSession: getSession, getProfile: getProfile, requireRole: requireRole, signOut: signOut, initials: initials, fullName: fullName,
-    renderItem: renderItem, safeUrl: safeUrl, KIND: KIND, KIND_ICON: KIND_ICON, SUPPORT: SUPPORT, fatal: fatal
+    employeeCreds: employeeCreds, sha256hex: sha256hex, renderItem: renderItem, safeUrl: safeUrl, KIND: KIND, KIND_ICON: KIND_ICON, SUPPORT: SUPPORT, fatal: fatal
   };
   document.addEventListener('DOMContentLoaded', function () { window.icInit && icInit(); });
 })();
