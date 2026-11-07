@@ -1,9 +1,12 @@
-/* س.ح.ن — استایل مشترک */
+/* س.ح.ن — استایل مشترک
+   فونت‌ها: فقط لاله‌زار (تیترها) و یکان بخ (متن) — همان فونت‌های TC Cars */
+@font-face{font-family:'YekanBakh';src:url('../fonts/YekanBakh-Medium.ttf') format('truetype');font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:'Lalezar';src:url('../fonts/Lalezar-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
 :root{
   --accent:hsl(263 85% 65%);--accent-ink:#fff;--soft:hsla(263,85%,65%,.16);
   --bg:hsl(263 22% 8%);--card:hsl(263 18% 12.5%);--card2:hsl(263 18% 16%);--border:hsl(263 16% 24%);
   --text:#f4f4f8;--muted:#a3a6b8;--ok:#35d399;--warn:#f5b73d;--bad:#ff5d6c;
-  --r:16px;--font:'Vazirmatn',Tahoma,'Segoe UI',Arial,sans-serif;
+  --r:16px;--font:'YekanBakh',Tahoma,sans-serif;--font-d:'Lalezar','YekanBakh',Tahoma,sans-serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
@@ -142,7 +145,7 @@ button.tile:hover,a.tile:hover{transform:translateY(-4px);border-color:var(--acc
   .person .tags{grid-area:tags}.person .acts{grid-area:acts;justify-content:flex-end}
 }
 .code-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--bg);margin-bottom:8px}
-.code-row code{font-family:Consolas,monospace;font-size:15px;letter-spacing:.06em;direction:ltr;overflow-wrap:anywhere}
+.code-row code{font-family:var(--font);font-size:17px;letter-spacing:.1em;direction:ltr;overflow-wrap:anywhere}
 
 /* آیتم‌های محتوا */
 .items{display:grid;gap:12px}
@@ -243,3 +246,9 @@ button.tile:hover,a.tile:hover{transform:translateY(-4px);border-color:var(--acc
   .modal-foot .btn{flex:1}
 }
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* تیترها و عددهای درشت: لاله‌زار */
+h1,h2,h3,.logo,.brand>div:last-child,.stat b,.tile h3,.item h3,.modal-head h2,.hero h1,.item summary,.support-row strong,.top-nav a.on{font-family:var(--font-d);font-weight:400;letter-spacing:0}
+.hero h1{letter-spacing:.02em}
+.brand small{font-family:var(--font)}
+.btn.primary,.seg button.on,.menu-title{font-weight:500}

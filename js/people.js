@@ -35,7 +35,7 @@
     var app = $('app');
     app.innerHTML = E.crumbs([{ t: 'افراد' }]) +
       '<div class="page-head fade"><div><h1>افراد</h1><p class="sub">کاربران و کارمندان سایت را مدیریت کنید.</p></div></div>' +
-      '<div class="seg fade" style="max-width:380px"><button type="button" data-s="users" class="' + (sub === 'users' ? 'on' : '') + '">کاربران</button><button type="button" data-s="staff" class="' + (sub === 'staff' ? 'on' : '') + '">کارمندان و کدها</button></div>' +
+      '<div class="seg fade" style="max-width:380px"><button type="button" data-s="users" class="' + (sub === 'users' ? 'on' : '') + '">کاربران</button><button type="button" data-s="staff" class="' + (sub === 'staff' ? 'on' : '') + '">کارمندان</button></div>' +
       '<div id="pbody"></div>';
     app.querySelectorAll('.seg button').forEach(function (b) { b.onclick = function () { location.hash = '#/people' + (b.dataset.s === 'staff' ? '/staff' : ''); }; });
     if (sub === 'staff') await staffView(); else usersView();
