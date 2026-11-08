@@ -252,3 +252,26 @@ h1,h2,h3,.logo,.brand>div:last-child,.stat b,.tile h3,.item h3,.modal-head h2,.h
 .hero h1{letter-spacing:.02em}
 .brand small{font-family:var(--font)}
 .btn.primary,.seg button.on,.menu-title{font-weight:500}
+
+/* ---- هیچ نوشته یا کادری نباید از صفحه بیرون بزند: متن به خط بعد می‌رود ---- */
+html,body{max-width:100%;overflow-x:hidden}
+body *{min-width:0}
+h1,h2,h3,p,li,span,label,a,button,td,summary,.sub,.hint,.msg,.toast,.crumbs,.nm,.em,.prev,.writing,.badge,.lead{overflow-wrap:anywhere;word-break:normal}
+.badge{white-space:normal;max-width:100%;text-align:right}
+.btn{white-space:normal;text-align:center;line-height:1.5;padding-top:6px;padding-bottom:6px}
+.btn.icon{padding:0}
+.tile,.item,.panel,.stat,.person,.code-row,.modal,.menu,.empty,.support-row,.check{max-width:100%;overflow-wrap:anywhere}
+.tile p,.item p{white-space:normal}
+.person .nm,.person .em,.item.ed .prev,.who span{white-space:normal;overflow:visible;text-overflow:clip}
+.item.ed .prev{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.person .em,.code-row code{overflow-wrap:anywhere;word-break:break-all}
+.who{max-width:min(210px,40vw)}
+.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-head>div:first-child{flex:1 1 260px;min-width:0}
+.item{flex-wrap:wrap}.item-main{flex:1 1 180px}
+.item.ed .tools{flex-wrap:wrap}
+.tile-tools{max-width:calc(100% - 24px)}
+.modal-body{overflow-x:hidden}
+input,select,textarea{max-width:100%}
+.palette{grid-template-columns:repeat(6,minmax(0,1fr))}
+img,audio,video{max-width:100%}
