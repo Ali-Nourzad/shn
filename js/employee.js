@@ -21,6 +21,7 @@
     var h = location.hash.replace(/^#\/?/, ''), p = h.split('/');
     if (p[0] === 'people') return { k: 'people', sub: p[1] === 'staff' ? 'staff' : 'users' };
     if (p[0] === 'pages') return { k: 'pages', id: p[1] || null };
+    if (p[0] === 'chat') return { k: 'chat', id: p[1] || null };
     return { k: 'home' };
   };
 
@@ -36,9 +37,13 @@
     var r = E.parse();
     document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.k === r.k); });
     var app = $('app');
+    /* پیام‌رسان بازِ فعلی با عوض‌شدن گفتگو دوباره ساخته نمی‌شود */
+    if (r.k === 'chat' && S.chat.active()) { if (r.id) S.chat.open(r.id); else S.chat.showEmpty(); return; }
+    if (r.k !== 'chat') S.chat.unmount();
     app.innerHTML = '<div class="cards"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
     try {
-      if (r.k === 'people') await E.views.people(r.sub);
+      if (r.k === 'chat') await E.views.chat(r.id);
+      else if (r.k === 'people') await E.views.people(r.sub);
       else if (r.k === 'pages') await E.views.pages(r.id);
       else await E.views.home();
     } catch (e) {
@@ -51,6 +56,10 @@
   /* ---------- منوی خروج متناسب با صفحه‌ای که در آن هستید ---------- */
   function exitItems() {
     var r = E.parse(), out = [];
+    if (r.k === 'chat') {
+      if (r.id) out.push({ icon: 'back', label: 'بستن این گفتگو', onClick: function () { location.hash = '#/chat'; } });
+      out.push({ icon: 'home', label: 'خروج از «پیام‌ها»', onClick: function () { location.hash = '#/'; } });
+    }
     if (r.k === 'people') out.push({ icon: 'back', label: 'خروج از «افراد»', onClick: function () { location.hash = '#/'; } });
     if (r.k === 'pages' && !r.id) out.push({ icon: 'back', label: 'خروج از «صفحه‌های کاربر»', onClick: function () { location.hash = '#/'; } });
     if (r.k === 'pages' && r.id) {
@@ -74,6 +83,16 @@
     ]);
   }
 
+  /* ---------- پیام‌رسان ---------- */
+  E.views.chat = async function (id) {
+    var app = $('app'); app.innerHTML = '';
+    await S.chat.mount(app, {
+      staff: true, me: E.me, chatId: id,
+      onOpen: function (i) { location.hash = '#/chat/' + i; },
+      onBack: function () { if (location.hash !== '#/chat') location.hash = '#/chat'; }
+    });
+  };
+
   /* ---------- خانه ---------- */
   E.views.home = async function () {
     var res = await Promise.all([sb.from('profiles').select('id,role,status,access_all'), E.loadPages(), sb.from('employee_codes').select('id')]);
@@ -89,6 +108,7 @@
         '<div class="stat"><b>' + S.toFa(E.sections().length) + '</b><span>صفحه‌ی کاربر</span></div>' +
         '<div class="stat"><b>' + S.toFa(free) + '</b><span>کارمند (کد فعال)</span></div></div>' +
       '<div class="cards">' +
+        '<a class="tile fade" href="#/chat"><div class="tile-ic">' + ic('chat') + '</div><h3>پیام‌ها</h3><p>پیام‌های کاربران به پشتیبانی، گفتگو و گروه با همکاران، ارسال عکس، ویدیو، فایل و پیام صوتی.</p></a>' +
         '<a class="tile fade" href="#/people"><div class="tile-ic">' + ic('users') + '</div><h3>افراد</h3><p>افزودن، ویرایش و حذف کاربران؛ تعیین اینکه هر کاربر کدام صفحه‌ها را ببیند؛ مدیریت کارمندان.</p></a>' +
         '<a class="tile fade" href="#/pages"><div class="tile-ic">' + ic('grid') + '</div><h3>صفحه‌های کاربر</h3><p>ساخت صفحه، کارت، نوشته، دکمه، منوی کشویی و صوت برای پنل کاربران.</p></a>' +
       '</div>';
@@ -102,6 +122,7 @@
     E.me = g.profile;
     $('whoName').textContent = S.fullName(E.me); $('whoAv').textContent = S.initials(E.me); $('who').hidden = false;
     var mm = S.mountMenu($('menuBtn'), menuItems);
+    S.chat.watch(function (n) { var b = $('navChat'); if (!b) return; b.hidden = !n; b.textContent = S.toFa(n > 99 ? '99+' : n); });
     window.addEventListener('hashchange', function () { mm.close(); render(); });
     render();
   };

@@ -15,7 +15,10 @@
     items = r.data || []; loaded = true;
   }
 
-  function route() { var m = location.hash.match(/^#\/p\/(.+)$/); return m ? { id: m[1] } : { id: null }; }
+  function route() {
+    if (/^#\/support/.test(location.hash)) return { id: null, support: true };
+    var m = location.hash.match(/^#\/p\/(.+)$/); return m ? { id: m[1] } : { id: null };
+  }
 
   function crumbsHtml(path) {
     var h = '<nav class="crumbs" aria-label="مسیر"><a href="#/">' + ic('home') + ' خانه</a>';
@@ -33,6 +36,13 @@
       return;
     }
     var r = route(), cur = r.id ? byId(r.id) : null;
+    if (r.support) {
+      if (S.chat.active()) return;
+      app.innerHTML = '';
+      S.chat.mount(app, { staff: false, me: me });
+      return;
+    }
+    S.chat.unmount();
     if (r.id && !cur) {
       app.innerHTML = '<div class="empty fade">' + ic('lock') + 'این صفحه وجود ندارد یا دسترسی شما به آن بسته شده است.<br><a class="btn primary" style="margin-top:14px" href="#/">بازگشت به خانه</a></div>';
       return;
@@ -40,7 +50,8 @@
     var list = cur ? kids(cur.id) : roots();
     var head = '';
     if (!cur) {
-      head = '<div class="page-head fade"><div><h1>سلام ' + S.esc(me.first_name || 'دوست عزیز') + '</h1><p class="sub">بخش موردنظر خود را انتخاب کنید.</p></div></div>';
+      head = '<div class="page-head fade"><div><h1>سلام ' + S.esc(me.first_name || 'دوست عزیز') + '</h1><p class="sub">بخش موردنظر خود را انتخاب کنید.</p></div>' +
+        '<div class="head-actions"><a class="btn primary" href="#/support">' + ic('headset') + '<span>گفتگو با پشتیبانی</span></a></div></div>';
     } else {
       head = crumbsHtml(chain(cur.id)) + '<div class="page-head fade"><div><h1>' + S.esc(cur.title) + '</h1>' + (cur.body ? '<p class="sub">' + S.esc(cur.body) + '</p>' : '') + '</div>' +
         '<div class="head-actions"><button class="btn ghost" id="upBtn" type="button">' + ic('back') + '<span>بازگشت</span></button></div></div>';
@@ -71,6 +82,7 @@
   function menuItems() {
     var pal = document.createElement('div'); pal.appendChild(S.paletteNode());
     var out = [], cur = route().id && byId(route().id);
+    if (route().support) { out.push({ icon: 'back', label: 'خروج از پشتیبانی', onClick: function () { location.hash = '#/'; } }); out.push({ sep: true }); }
     if (cur) {
       var path = chain(cur.id);
       out.push({ icon: 'back', label: 'خروج از «' + cur.title + '»', onClick: goUp });
@@ -80,7 +92,7 @@
     out.push({ icon: 'user', label: 'حساب من', onClick: profileModal });
     out.push({ sep: true, label: 'رنگ‌بندی سایت' }, { node: pal }, { sep: true });
     out.push({ icon: 'phone', label: 'تماس با پشتیبانی', onClick: function () { S.supportModal('call'); } });
-    out.push({ icon: 'mail', label: 'پیام به پشتیبانی', onClick: function () { S.supportModal('message'); } });
+    out.push({ icon: 'chat', label: 'گفتگو با پشتیبانی', onClick: function () { location.hash = '#/support'; } });
     out.push({ sep: true });
     out.push({ icon: 'logout', label: 'خروج از حساب', danger: true, onClick: function () { S.signOut(); } });
     return out;
@@ -115,13 +127,17 @@
     if (!sb) return S.fatal(S.connectError);
     var g = await S.requireRole('user'); me = g.profile; head();
     S.mountMenu($('menuBtn'), menuItems);
+    if (me.status !== 'blocked') {
+      $('supBtn').hidden = false;
+      S.chat.watch(function (n) { var b = $('navChat'); if (!b) return; b.hidden = !n; b.textContent = S.toFa(n > 99 ? '99+' : n); });
+    }
     try { await load(); } catch (e) { return S.fatal(S.errMsg(e)); }
     render();
     window.addEventListener('hashchange', render);
     /* دسترسی‌ها ممکن است عوض شده باشد؛ هنگام برگشتن به تب دوباره بخوان */
     document.addEventListener('visibilitychange', async function () {
       if (document.hidden) return;
-      try { me = await S.getProfile(me.id); await load(); head(); render(); } catch (e) {}
+      try { me = await S.getProfile(me.id); await load(); head(); if (!route().support) render(); } catch (e) {}
     });
   })();
 })();

@@ -11,15 +11,18 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/chat.css">
 <script src="js/supabase-lite.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/core.js"></script>
+<script src="js/chat.js"></script>
 </head>
 <body>
 <header class="top">
   <div class="brand"><div class="logo">س.ح.ن</div><div>پنل مدیریت<small>کارمند</small></div></div>
   <nav class="top-nav" id="nav" aria-label="بخش‌ها">
     <a href="#/" data-k="home"><i data-ic="home"></i><span>خانه</span></a>
+    <a href="#/chat" data-k="chat"><i data-ic="chat"></i><span>پیام‌ها</span><em class="nbadge" id="navChat" hidden></em></a>
     <a href="#/people" data-k="people"><i data-ic="users"></i><span>افراد</span></a>
     <a href="#/pages" data-k="pages"><i data-ic="grid"></i><span>صفحه‌های کاربر</span></a>
   </nav>

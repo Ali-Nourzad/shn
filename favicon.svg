@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#8b5cf6"/>
-  <path d="M15 29c0 11 7 18 17 18s17-7 17-18" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/>
-  <circle cx="32" cy="15.5" r="4.6" fill="#fff"/>
+  <defs><linearGradient id="g" x1="8" y1="4" x2="58" y2="62" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d9ccff"/><stop offset="1" stop-color="#ffcfe3"/></linearGradient></defs>
+  <rect width="64" height="64" rx="18" fill="url(#g)"/>
+  <path transform="translate(7.15 34.11) scale(0.0449 -0.0449)" d="M1077 212Q1077 159 1066.0 110.0Q1055 61 1035 29Q963 -3 904 -3Q859 -3 822.5 15.5Q786 34 761 70H753Q732 37 696.5 17.0Q661 -3 620 -3H619Q615 -66 599.0 -118.0Q583 -170 557 -206Q415 -248 308 -248Q168 -248 99.0 -188.5Q30 -129 30 -20Q30 91 94 243L232 198Q196 99 196 40Q196 -13 224.5 -38.5Q253 -64 312 -64Q365 -64 463 -40Q457 26 439.5 98.0Q422 170 405 216L550 277L558 273Q564 227 585.5 202.5Q607 178 635 178Q667 178 695.5 208.5Q724 239 735 292L818 279Q817 271 817 256Q817 177 882 177Q900 177 934 185Q925 223 912.5 260.0Q900 297 897 305L1058 342Q1077 282 1077 212Z" fill="#5b3fc4"/>
 </svg>

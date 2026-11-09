@@ -1,7 +1,8 @@
 /* کلاینت سبک Supabase (بدون نیاز به CDN) — فقط همان بخش‌هایی که س.ح.ن لازم دارد:
    auth: signInWithPassword / signUp / getSession / signOut / resetPasswordForEmail
    from(): select / insert / update / delete / eq / order / single / maybeSingle
-   rpc()
+   rpc()  ·  storage.from(bucket): upload / createSignedUrl / remove
+   فیلترها: eq neq gt gte lt lte ilike in limit order
    مستقیم با API رسمی Supabase (GoTrue + PostgREST) حرف می‌زند. */
 (function () {
   'use strict';
@@ -87,11 +88,20 @@
     };
 
     function from(table) {
-      var st = { op: 'select', cols: '*', filters: [], order: null, row: null, one: false, maybe: false, ret: false };
+      var st = { op: 'select', cols: '*', filters: [], order: null, limit: null, row: null, one: false, maybe: false, ret: false };
+      function flt(c, op, v) { st.filters.push(encodeURIComponent(c) + '=' + op + '.' + encodeURIComponent(v)); return api; }
       var api = {
         select: function (c) { if (st.op === 'select') st.cols = c || '*'; else st.ret = true; return api; },
         eq: function (c, v) { st.filters.push(encodeURIComponent(c) + '=' + (v === null ? 'is.null' : 'eq.' + encodeURIComponent(v))); return api; },
-        order: function (c, o) { st.order = c + '.' + (o && o.ascending === false ? 'desc' : 'asc'); return api; },
+        neq: function (c, v) { return flt(c, 'neq', v); },
+        gt: function (c, v) { return flt(c, 'gt', v); },
+        gte: function (c, v) { return flt(c, 'gte', v); },
+        lt: function (c, v) { return flt(c, 'lt', v); },
+        lte: function (c, v) { return flt(c, 'lte', v); },
+        ilike: function (c, v) { return flt(c, 'ilike', v); },
+        in: function (c, arr) { st.filters.push(encodeURIComponent(c) + '=in.(' + arr.map(function (x) { return encodeURIComponent('"' + String(x).replace(/"/g, '\\"') + '"'); }).join(',') + ')'); return api; },
+        limit: function (n) { st.limit = n; return api; },
+        order: function (c, o) { st.order = (st.order ? st.order + ',' : '') + c + '.' + (o && o.ascending === false ? 'desc' : 'asc'); return api; },
         single: function () { st.one = true; return api; },
         maybeSingle: function () { st.maybe = true; return api; },
         insert: function (r) { st.op = 'insert'; st.row = r; return api; },
@@ -103,7 +113,7 @@
         var s = await currentSession(), token = s && s.access_token;
         var q = st.filters.slice();
         var method = 'GET', extra = {}, body;
-        if (st.op === 'select') { q.unshift('select=' + encodeURIComponent(st.cols)); if (st.order) q.push('order=' + st.order); if (st.one) extra.Accept = 'application/vnd.pgrst.object+json'; }
+        if (st.op === 'select') { q.unshift('select=' + encodeURIComponent(st.cols)); if (st.order) q.push('order=' + st.order); if (st.limit) q.push('limit=' + st.limit); if (st.one) extra.Accept = 'application/vnd.pgrst.object+json'; }
         else {
           method = st.op === 'insert' ? 'POST' : st.op === 'update' ? 'PATCH' : 'DELETE';
           extra.Prefer = st.ret ? 'return=representation' : 'return=minimal';
@@ -128,7 +138,48 @@
       return { data: r.data === undefined ? null : r.data, error: null };
     }
 
-    return { auth: authApi, from: from, rpc: rpc };
+    /* Storage: بارگذاری فایل (با نوار پیشرفت)، لینک امضاشده، حذف */
+    function storageFrom(bucket) {
+      var base = url + '/storage/v1';
+      var enc = function (p) { return String(p).split('/').map(encodeURIComponent).join('/'); };
+      return {
+        upload: async function (path, file, o) {
+          o = o || {};
+          var s = await currentSession(), token = (s && s.access_token) || key;
+          return new Promise(function (resolve) {
+            var x = new XMLHttpRequest(), fd = new FormData();
+            fd.append('cacheControl', '3600'); fd.append('', file, file.name || 'file');
+            x.open('POST', base + '/object/' + encodeURIComponent(bucket) + '/' + enc(path));
+            x.setRequestHeader('apikey', key); x.setRequestHeader('Authorization', 'Bearer ' + token); x.setRequestHeader('x-upsert', 'false');
+            if (x.upload && o.onProgress) x.upload.onprogress = function (e) { if (e.lengthComputable) o.onProgress(e.loaded / e.total); };
+            x.onerror = function () { resolve({ data: null, error: { message: 'Failed to fetch' } }); };
+            x.onabort = function () { resolve({ data: null, error: { message: 'aborted', aborted: true } }); };
+            x.onload = function () {
+              var j = null; try { j = JSON.parse(x.responseText); } catch (e) {}
+              if (x.status >= 200 && x.status < 300) resolve({ data: j || { path: path }, error: null });
+              else resolve({ data: null, error: fail(j, x.status) });
+            };
+            if (o.signal) o.signal.addEventListener('abort', function () { x.abort(); });
+            x.send(fd);
+          });
+        },
+        createSignedUrl: async function (path, secs) {
+          var s = await currentSession();
+          var r = await raw('/storage/v1/object/sign/' + encodeURIComponent(bucket) + '/' + enc(path), { method: 'POST', headers: authHeaders(s && s.access_token), body: JSON.stringify({ expiresIn: secs || 3600 }) });
+          if (r.error) return { data: null, error: r.error };
+          var u = (r.data && (r.data.signedURL || r.data.signedUrl)) || '';
+          if (u.indexOf('http') !== 0) u = url + (u.indexOf('/storage/v1') === 0 ? '' : '/storage/v1') + u;
+          return { data: { signedUrl: u }, error: null };
+        },
+        remove: async function (paths) {
+          var s = await currentSession();
+          var r = await raw('/storage/v1/object/' + encodeURIComponent(bucket), { method: 'DELETE', headers: authHeaders(s && s.access_token), body: JSON.stringify({ prefixes: paths }) });
+          return r.error ? { data: null, error: r.error } : { data: r.data, error: null };
+        }
+      };
+    }
+
+    return { auth: authApi, from: from, rpc: rpc, storage: { from: storageFrom } };
   }
   window.supabase = { createClient: createClient };
 })();

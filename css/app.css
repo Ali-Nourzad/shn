@@ -260,7 +260,7 @@ h1,h2,h3,p,li,span,label,a,button,td,summary,.sub,.hint,.msg,.toast,.crumbs,.nm,
 .badge{white-space:normal;max-width:100%;text-align:right}
 .btn{white-space:normal;text-align:center;line-height:1.5;padding-top:6px;padding-bottom:6px}
 .btn.icon{padding:0}
-.tile,.item,.panel,.stat,.person,.code-row,.modal,.menu,.empty,.support-row,.check{max-width:100%;overflow-wrap:anywhere}
+.tile,.item,.panel,.stat,.person,.code-row,.modal,.empty,.support-row,.check{max-width:100%;overflow-wrap:anywhere}
 .tile p,.item p{white-space:normal}
 .person .nm,.person .em,.item.ed .prev,.who span{white-space:normal;overflow:visible;text-overflow:clip}
 .item.ed .prev{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -275,3 +275,8 @@ h1,h2,h3,p,li,span,label,a,button,td,summary,.sub,.hint,.msg,.toast,.crumbs,.nm,
 input,select,textarea{max-width:100%}
 .palette{grid-template-columns:repeat(6,minmax(0,1fr))}
 img,audio,video{max-width:100%}
+
+/* منوی «…»: عرض ثابت و خوانا (قبلاً به‌خاطر قانون بالا فرو می‌ریخت) */
+.menu{width:min(310px,calc(100vw - 24px));min-width:min(230px,calc(100vw - 24px));max-width:none;overflow-wrap:normal;word-break:normal}
+.menu .menu-item span{white-space:normal;overflow-wrap:normal;word-break:normal;flex:1;min-width:0}
+.menu .menu-title{overflow-wrap:normal}

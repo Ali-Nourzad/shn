@@ -311,7 +311,394 @@ grant select on public.profiles, public.pages, public.page_access to authenticat
 grant select, insert, update, delete on public.pages to authenticated;
 grant select, delete on public.employee_codes to authenticated;
 
--- ---------- ۹) کد کارمند اول ----------
+-- ---------- ۹) پیام‌رسان ----------
+-- کاربر فقط یک گفتگوی «پشتیبانی» دارد که برای همه‌ی کارمندان دیده می‌شود (هر کارمندی می‌تواند جواب بدهد).
+-- کارمندان می‌توانند با هم گفتگوی خصوصی و گروه بسازند. فایل‌ها در Storage (باکت خصوصی chat) نگه‌داری می‌شوند.
+create table if not exists public.chats (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null check (kind in ('support','group','direct')),
+  title text not null default '',
+  owner_id uuid references public.profiles(id) on delete cascade,     -- گفتگوی پشتیبانی: خود کاربر
+  created_by uuid references public.profiles(id) on delete set null,
+  direct_key text,
+  created_at timestamptz not null default now(),
+  last_at timestamptz not null default now(),
+  last_text text not null default '',
+  last_sender text not null default ''
+);
+create unique index if not exists chats_support_uq on public.chats(owner_id) where kind = 'support';
+create unique index if not exists chats_direct_uq  on public.chats(direct_key) where kind = 'direct';
+
+create table if not exists public.chat_members (
+  chat_id uuid not null references public.chats(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  is_admin boolean not null default false,
+  joined_at timestamptz not null default now(),
+  primary key (chat_id, user_id)
+);
+create index if not exists chat_members_user_idx on public.chat_members(user_id);
+
+create table if not exists public.chat_reads (
+  chat_id uuid not null references public.chats(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  last_read_at timestamptz not null default now(),
+  primary key (chat_id, user_id)
+);
+
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  chat_id uuid not null references public.chats(id) on delete cascade,
+  sender_id uuid references public.profiles(id) on delete set null,
+  sender_name text not null default '',
+  sender_role text not null default 'user',
+  kind text not null default 'text' check (kind in ('text','image','video','audio','file')),
+  body text not null default '' check (char_length(body) <= 4000),
+  file_path text, file_name text, file_size bigint, file_mime text, duration int,
+  reply_to uuid references public.messages(id) on delete set null,
+  reply_name text, reply_text text,
+  fwd_name text,
+  edited boolean not null default false,
+  deleted boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists messages_chat_created_idx on public.messages(chat_id, created_at desc);
+create index if not exists messages_chat_updated_idx on public.messages(chat_id, updated_at);
+create index if not exists messages_file_idx on public.messages(file_path) where file_path is not null;
+
+-- دسترسی: کاربر → فقط گفتگوی پشتیبانیِ خودش؛ کارمند → همه‌ی گفتگوهای پشتیبانی + گروه/خصوصی‌هایی که عضوشان است
+create or replace function public.chat_can(cid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles me
+    join public.chats c on c.id = cid
+    where me.id = auth.uid() and me.status = 'active'
+      and ( (c.kind = 'support' and (c.owner_id = me.id or me.role = 'employee'))
+         or exists (select 1 from public.chat_members m where m.chat_id = c.id and m.user_id = me.id) )
+  );
+$$;
+create or replace function public.chat_is_admin(cid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_employee() and exists (select 1 from public.chat_members
+    where chat_id = cid and user_id = auth.uid() and is_admin);
+$$;
+create or replace function public.person_name(pid uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce(nullif(trim(coalesce(first_name,'') || ' ' || coalesce(last_name,'')), ''), nullif(email,''), 'کاربر')
+  from public.profiles where id = pid;
+$$;
+
+alter table public.chats        enable row level security;
+alter table public.chat_members enable row level security;
+alter table public.chat_reads   enable row level security;
+alter table public.messages     enable row level security;
+
+drop policy if exists chats_select on public.chats;
+create policy chats_select on public.chats for select using (public.chat_can(id));
+drop policy if exists chat_members_select on public.chat_members;
+create policy chat_members_select on public.chat_members for select using (public.chat_can(chat_id));
+drop policy if exists chat_reads_select on public.chat_reads;
+create policy chat_reads_select on public.chat_reads for select using (user_id = auth.uid());
+drop policy if exists messages_select on public.messages;
+create policy messages_select on public.messages for select using (public.chat_can(chat_id));
+drop policy if exists messages_insert on public.messages;
+create policy messages_insert on public.messages for insert with check (sender_id = auth.uid() and public.chat_can(chat_id));
+
+revoke all on public.chats, public.chat_members, public.chat_reads, public.messages from anon;
+revoke insert, update, delete on public.chats, public.chat_members, public.chat_reads from authenticated;
+revoke update, delete on public.messages from authenticated;
+grant select on public.chats, public.chat_members, public.chat_reads to authenticated;
+grant select, insert on public.messages to authenticated;
+
+-- پیش از ثبت پیام: فرستنده، پیش‌نمایش پاسخ و مسیر فایل را سرور تعیین/بررسی می‌کند
+create or replace function public.messages_before() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r record; own boolean;
+begin
+  new.sender_id := auth.uid();
+  select coalesce(nullif(trim(coalesce(first_name,'') || ' ' || coalesce(last_name,'')), ''), 'کاربر'), role
+    into new.sender_name, new.sender_role from public.profiles where id = auth.uid();
+  new.created_at := now(); new.updated_at := new.created_at;
+  new.edited := false; new.deleted := false;
+  new.body := coalesce(new.body, '');
+  if new.kind = 'text' then
+    new.file_path := null; new.file_name := null; new.file_size := null; new.file_mime := null; new.duration := null;
+    if length(trim(new.body)) = 0 then raise exception 'empty_message'; end if;
+  else
+    if new.file_path is null or length(new.file_path) = 0 then raise exception 'file_required'; end if;
+    own := new.file_path like new.chat_id::text || '/%';
+    if not own then                      -- فوروارد: فایل باید در گفتگویی باشد که فرستنده به آن دسترسی دارد
+      if not exists (select 1 from public.messages m where m.file_path = new.file_path and not m.deleted and public.chat_can(m.chat_id)) then
+        raise exception 'file_forbidden';
+      end if;
+    end if;
+  end if;
+  new.reply_name := null; new.reply_text := null;
+  if new.reply_to is not null then
+    select m.sender_name as nm, case when m.deleted then 'پیام حذف شده'
+             when m.kind <> 'text' and m.body = '' then public.chat_kind_label(m.kind, m.file_name) else left(m.body, 140) end as tx
+      into r from public.messages m where m.id = new.reply_to and m.chat_id = new.chat_id;
+    if found then new.reply_name := r.nm; new.reply_text := r.tx; else new.reply_to := null; end if;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.chat_kind_label(k text, fname text) returns text
+language sql immutable as $$
+  select case k when 'image' then 'تصویر' when 'video' then 'ویدیو' when 'audio' then 'پیام صوتی'
+                else coalesce(nullif('فایل: ' || coalesce(fname,''), 'فایل: '), 'فایل') end;
+$$;
+
+create or replace function public.messages_after() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.chats set last_at = new.created_at,
+    last_text = case when new.body <> '' then left(new.body, 140) else public.chat_kind_label(new.kind, new.file_name) end,
+    last_sender = new.sender_name
+  where id = new.chat_id;
+  insert into public.chat_reads (chat_id, user_id, last_read_at) values (new.chat_id, new.sender_id, new.created_at)
+    on conflict (chat_id, user_id) do update set last_read_at = excluded.last_read_at;
+  return new;
+end $$;
+
+drop trigger if exists messages_before_trg on public.messages;
+create trigger messages_before_trg before insert on public.messages for each row execute function public.messages_before();
+drop trigger if exists messages_after_trg on public.messages;
+create trigger messages_after_trg after insert on public.messages for each row execute function public.messages_after();
+
+create or replace function public.chat_refresh_last(cid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare m record;
+begin
+  select * into m from public.messages where chat_id = cid and not deleted order by created_at desc limit 1;
+  if found then
+    update public.chats set last_at = m.created_at, last_sender = m.sender_name,
+      last_text = case when m.body <> '' then left(m.body, 140) else public.chat_kind_label(m.kind, m.file_name) end where id = cid;
+  else
+    update public.chats set last_text = '', last_sender = '' where id = cid;
+  end if;
+end $$;
+
+-- ویرایش و حذف پیام (فقط فرستنده)
+create or replace function public.edit_message(p_id uuid, p_body text) returns void
+language plpgsql security definer set search_path = public as $$
+declare m public.messages;
+begin
+  select * into m from public.messages where id = p_id;
+  if not found or m.sender_id is distinct from auth.uid() or m.deleted then raise exception 'forbidden'; end if;
+  if not public.chat_can(m.chat_id) then raise exception 'forbidden'; end if;
+  if m.kind = 'text' and length(trim(coalesce(p_body,''))) = 0 then raise exception 'empty_message'; end if;
+  if char_length(coalesce(p_body,'')) > 4000 then raise exception 'too_long'; end if;
+  update public.messages set body = coalesce(p_body,''), edited = true, updated_at = now() where id = p_id;
+  perform public.chat_refresh_last(m.chat_id);
+end $$;
+
+create or replace function public.delete_message(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare m public.messages;
+begin
+  select * into m from public.messages where id = p_id;
+  if not found or m.sender_id is distinct from auth.uid() then raise exception 'forbidden'; end if;
+  if not public.chat_can(m.chat_id) then raise exception 'forbidden'; end if;
+  update public.messages set deleted = true, body = '', file_path = null, file_name = null, file_size = null,
+         file_mime = null, duration = null, edited = false, updated_at = now() where id = p_id;
+  if m.file_path is not null and not exists (select 1 from public.messages where file_path = m.file_path) then
+    begin delete from storage.objects where bucket_id = 'chat' and name = m.file_path;
+    exception when others then null; end;
+  end if;
+  perform public.chat_refresh_last(m.chat_id);
+end $$;
+
+-- گفتگوی پشتیبانیِ کاربر (اگر نبود ساخته می‌شود)
+create or replace function public.support_chat() returns uuid
+language plpgsql security definer set search_path = public as $$
+declare cid uuid; me public.profiles;
+begin
+  select * into me from public.profiles where id = auth.uid();
+  if not found or me.status <> 'active' or me.role <> 'user' then raise exception 'forbidden'; end if;
+  select id into cid from public.chats where kind = 'support' and owner_id = me.id;
+  if cid is null then
+    insert into public.chats (kind, title, owner_id, created_by) values ('support', 'پشتیبانی', me.id, me.id)
+      on conflict do nothing returning id into cid;
+    if cid is null then select id into cid from public.chats where kind = 'support' and owner_id = me.id; end if;
+  end if;
+  return cid;
+end $$;
+
+-- گفتگوی خصوصی بین دو کارمند
+create or replace function public.chat_direct(p_other uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare cid uuid; k text; me uuid := auth.uid();
+begin
+  if not public.is_employee() or p_other = me
+     or not exists (select 1 from public.profiles where id = p_other and role = 'employee' and status = 'active') then
+    raise exception 'forbidden';
+  end if;
+  k := least(me::text, p_other::text) || ':' || greatest(me::text, p_other::text);
+  select id into cid from public.chats where direct_key = k;
+  if cid is null then
+    insert into public.chats (kind, created_by, direct_key) values ('direct', me, k) returning id into cid;
+    insert into public.chat_members (chat_id, user_id) values (cid, me), (cid, p_other);
+  end if;
+  return cid;
+end $$;
+
+-- گروه کارمندان
+create or replace function public.chat_create_group(p_title text, p_members uuid[]) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare cid uuid; me uuid := auth.uid();
+begin
+  if not public.is_employee() then raise exception 'forbidden'; end if;
+  if length(trim(coalesce(p_title,''))) = 0 then raise exception 'title_required'; end if;
+  insert into public.chats (kind, title, created_by) values ('group', left(trim(p_title), 80), me) returning id into cid;
+  insert into public.chat_members (chat_id, user_id, is_admin) values (cid, me, true);
+  insert into public.chat_members (chat_id, user_id)
+    select cid, p.id from public.profiles p
+    where p.id = any(coalesce(p_members, '{}')) and p.id <> me and p.role = 'employee' and p.status = 'active'
+  on conflict do nothing;
+  return cid;
+end $$;
+
+create or replace function public.chat_add_members(p_chat uuid, p_members uuid[]) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.chats where id = p_chat and kind = 'group') or not public.chat_is_admin(p_chat) then raise exception 'forbidden'; end if;
+  insert into public.chat_members (chat_id, user_id)
+    select p_chat, p.id from public.profiles p
+    where p.id = any(coalesce(p_members, '{}')) and p.role = 'employee' and p.status = 'active'
+  on conflict do nothing;
+end $$;
+
+create or replace function public.chat_remove_member(p_chat uuid, p_user uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.chats where id = p_chat and kind = 'group') or not public.chat_is_admin(p_chat) or p_user = auth.uid() then raise exception 'forbidden'; end if;
+  delete from public.chat_members where chat_id = p_chat and user_id = p_user;
+  delete from public.chat_reads where chat_id = p_chat and user_id = p_user;
+end $$;
+
+create or replace function public.chat_set_admin(p_chat uuid, p_user uuid, p_admin boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.chats where id = p_chat and kind = 'group') or not public.chat_is_admin(p_chat) then raise exception 'forbidden'; end if;
+  if p_user = auth.uid() and not p_admin and (select count(*) from public.chat_members where chat_id = p_chat and is_admin) < 2 then
+    raise exception 'last_admin';
+  end if;
+  update public.chat_members set is_admin = coalesce(p_admin, false) where chat_id = p_chat and user_id = p_user;
+end $$;
+
+create or replace function public.chat_rename(p_chat uuid, p_title text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.chats where id = p_chat and kind = 'group') or not public.chat_is_admin(p_chat) then raise exception 'forbidden'; end if;
+  if length(trim(coalesce(p_title,''))) = 0 then raise exception 'title_required'; end if;
+  update public.chats set title = left(trim(p_title), 80) where id = p_chat;
+end $$;
+
+create or replace function public.chat_leave(p_chat uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if not exists (select 1 from public.chats where id = p_chat and kind = 'group') then raise exception 'forbidden'; end if;
+  delete from public.chat_members where chat_id = p_chat and user_id = me;
+  delete from public.chat_reads where chat_id = p_chat and user_id = me;
+  if not exists (select 1 from public.chat_members where chat_id = p_chat) then
+    delete from public.chats where id = p_chat;
+  elsif not exists (select 1 from public.chat_members where chat_id = p_chat and is_admin) then
+    update public.chat_members set is_admin = true
+      where chat_id = p_chat and user_id = (select user_id from public.chat_members where chat_id = p_chat order by joined_at limit 1);
+  end if;
+end $$;
+
+create or replace function public.chat_delete(p_chat uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.chats where id = p_chat and kind = 'group') or not public.chat_is_admin(p_chat) then raise exception 'forbidden'; end if;
+  begin delete from storage.objects where bucket_id = 'chat' and name like p_chat::text || '/%';
+  exception when others then null; end;
+  delete from public.chats where id = p_chat;
+end $$;
+
+create or replace function public.mark_read(p_chat uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.chat_can(p_chat) then raise exception 'forbidden'; end if;
+  insert into public.chat_reads (chat_id, user_id, last_read_at) values (p_chat, auth.uid(), now())
+    on conflict (chat_id, user_id) do update set last_read_at = now();
+end $$;
+
+-- فهرست گفتگوهای من (با تعداد نخوانده)
+drop function if exists public.my_chats();
+create or replace function public.my_chats() returns table (
+  id uuid, kind text, title text, sub text, last_at timestamptz, last_text text, last_sender text,
+  unread bigint, members bigint, peer_id uuid
+) language sql stable security definer set search_path = public as $$
+  with me as (select p.id, p.role from public.profiles p where p.id = auth.uid() and p.status = 'active')
+  select c.id, c.kind,
+    case c.kind when 'support' then (case when me.role = 'employee' then public.person_name(c.owner_id) else 'پشتیبانی' end)
+                when 'direct'  then public.person_name((select m.user_id from public.chat_members m where m.chat_id = c.id and m.user_id <> me.id limit 1))
+                else c.title end,
+    case c.kind when 'support' then (case when me.role = 'employee' then (select nullif(coalesce(nullif(pp.phone,''), pp.email),'') from public.profiles pp where pp.id = c.owner_id) else '' end)
+                else '' end,
+    c.last_at, c.last_text, c.last_sender,
+    (select count(*) from public.messages m where m.chat_id = c.id and not m.deleted and m.sender_id is distinct from me.id
+        and m.created_at > coalesce((select r.last_read_at from public.chat_reads r where r.chat_id = c.id and r.user_id = me.id), '-infinity'::timestamptz)),
+    case when c.kind = 'group' then (select count(*) from public.chat_members m where m.chat_id = c.id) else 0 end,
+    case when c.kind = 'direct' then (select m.user_id from public.chat_members m where m.chat_id = c.id and m.user_id <> me.id limit 1)
+         when c.kind = 'support' then c.owner_id else null end
+  from public.chats c, me
+  where public.chat_can(c.id)
+    and (c.kind <> 'support' or c.last_text <> '' or c.owner_id = me.id)
+  order by c.last_at desc;
+$$;
+
+create or replace function public.unread_total() returns bigint
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(unread), 0)::bigint from public.my_chats();
+$$;
+
+-- اعضای یک گفتگو (با نام)
+create or replace function public.chat_members_info(p_chat uuid) returns table (user_id uuid, name text, is_admin boolean, role text)
+language sql stable security definer set search_path = public as $$
+  select m.user_id, public.person_name(m.user_id), m.is_admin, p.role
+  from public.chat_members m join public.profiles p on p.id = m.user_id
+  where m.chat_id = p_chat and public.chat_can(p_chat)
+  order by m.is_admin desc, m.joined_at;
+$$;
+
+-- ---------- فایل‌های پیام‌رسان (Storage) ----------
+create or replace function public.chat_file_ok(fname text, for_write boolean) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare cid uuid;
+begin
+  begin cid := split_part(fname, '/', 1)::uuid; exception when others then return false; end;
+  if public.chat_can(cid) then return true; end if;
+  if for_write then return false; end if;
+  return exists (select 1 from public.messages m where m.file_path = fname and public.chat_can(m.chat_id));
+end $$;
+
+grant execute on function public.chat_can(uuid), public.chat_is_admin(uuid), public.person_name(uuid),
+  public.edit_message(uuid,text), public.delete_message(uuid), public.support_chat(), public.chat_direct(uuid),
+  public.chat_create_group(text,uuid[]), public.chat_add_members(uuid,uuid[]), public.chat_remove_member(uuid,uuid),
+  public.chat_set_admin(uuid,uuid,boolean), public.chat_rename(uuid,text), public.chat_leave(uuid), public.chat_delete(uuid),
+  public.mark_read(uuid), public.my_chats(), public.unread_total(), public.chat_members_info(uuid),
+  public.chat_file_ok(text,boolean) to authenticated;
+
+do $$
+begin
+  insert into storage.buckets (id, name, public, file_size_limit) values ('chat', 'chat', false, 52428800)
+    on conflict (id) do update set public = false, file_size_limit = 52428800;
+  drop policy if exists chat_files_insert on storage.objects;
+  create policy chat_files_insert on storage.objects for insert to authenticated
+    with check (bucket_id = 'chat' and public.chat_file_ok(name, true));
+  drop policy if exists chat_files_select on storage.objects;
+  create policy chat_files_select on storage.objects for select to authenticated
+    using (bucket_id = 'chat' and public.chat_file_ok(name, false));
+exception when others then
+  raise notice 'تنظیم Storage پیام‌رسان انجام نشد (در Supabase > Storage یک باکت خصوصی به نام chat بسازید): %', sqlerrm;
+end $$;
+
+-- ---------- ۱۰) کد کارمند اول ----------
 -- با همین کد از کارت «کارمند» در سایت وارد شوید، بعد از پنل کدهای دیگر بسازید
 -- و (اگر خواستید) همین کد را حذف کنید. اگر قبلاً ساخته شده باشد دوباره ساخته نمی‌شود.
 do $$
