@@ -280,3 +280,8 @@ img,audio,video{max-width:100%}
 .menu{width:min(310px,calc(100vw - 24px));min-width:min(230px,calc(100vw - 24px));max-width:none;overflow-wrap:normal;word-break:normal}
 .menu .menu-item span{white-space:normal;overflow-wrap:normal;word-break:normal;flex:1;min-width:0}
 .menu .menu-title{overflow-wrap:normal}
+
+/* آواتار تصویری */
+.avatar{background-color:var(--soft);overflow:hidden}
+#whoAv{background-size:cover;background-position:center;overflow:hidden}
+.person.blocked .avatar{filter:grayscale(.85) opacity(.7)}

@@ -17,12 +17,19 @@
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
   }
+  /* آواتار هر گفتگو: کاربر/کارمند → تصویر تصادفیِ تم خودش؛ گروه و پشتیبانیِ دید کاربر → آیکن */
+  function chatAv(c, cls) {
+    if (c.kind === 'group') return avatar(c.title, 'group', cls);
+    if (c.kind === 'support' && !st.staff) return avatar(c.title, 'support', cls);
+    return avatar(c.title, 'user', cls, c.peer_id || c.title, c.kind === 'support' ? 'user' : 'employee');
+  }
   function hue(s) { var h = 0; s = String(s || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
   function ini(name) {
     var w = String(name || '?').trim().split(/\s+/); return ((w[0] || '?')[0] + (w[1] ? w[1][0] : '')).toUpperCase();
   }
-  function avatar(name, kind, cls) {
+  function avatar(name, kind, cls, seed, role) {
     cls = cls || '';
+    if (seed && role) return '<div class="c-av img ' + cls + '" style="' + S.avatarStyle(seed, role) + '" aria-hidden="true"></div>';
     if (kind === 'support') return '<div class="c-av sup ' + cls + '">' + ic('headset') + '</div>';
     if (kind === 'group') return '<div class="c-av grp ' + cls + '">' + ic('group') + '</div>';
     return '<div class="c-av ' + cls + '" style="--h:' + hue(name) + '">' + esc(ini(name)) + '</div>';
@@ -102,13 +109,14 @@
     }
     buildMainShell();
     document.addEventListener('visibilitychange', onVis);
+    st.off = sb.realtime.on(function () { pollSoon(); });
     loop();
     return initialLoad();
   }
   function $(id) { return document.getElementById(id); }
   function unmount() {
     if (!st) return;
-    clearTimeout(st.pollT); recCancel(true);
+    clearTimeout(st.pollT); clearTimeout(st.soonT); recCancel(true); if (st.off) st.off();
     st.tray.forEach(function (t) { if (t.url) URL.revokeObjectURL(t.url); });
     if (curAudio) { try { curAudio.pause(); } catch (e) {} curAudio = null; }
     document.removeEventListener('visibilitychange', onVis);
@@ -137,7 +145,11 @@
     var r = await sb.rpc('my_chats'); if (r.error) throw r.error;
     if (!st) return;
     st.chats = (r.data || []).map(function (c) { c.unread = Number(c.unread) || 0; c.members = Number(c.members) || 0; return c; });
-    if (st.cur) st.curChat = chatById(st.cur) || st.curChat;
+    if (st.cur) {
+      var was = !!(st.curChat && st.curChat.locked);
+      st.curChat = chatById(st.cur) || st.curChat;
+      if (st.curChat && !!st.curChat.locked !== was) { renderHead(); renderComposer(); }
+    }
     renderList(); emitTotal();
   }
   function chatById(id) { for (var i = 0; i < st.chats.length; i++) if (st.chats[i].id === id) return st.chats[i]; return null; }
@@ -171,8 +183,8 @@
     rows.forEach(function (c) {
       var b = document.createElement('button'); b.type = 'button';
       b.className = 'c-row' + (c.id === st.cur ? ' on' : '') + (c.unread ? ' unread' : '');
-      b.innerHTML = avatar(c.title, c.kind) + '<div class="mid"><div class="t"><b>' + esc(c.title) + '</b><time>' + esc(listTime(c.last_text ? c.last_at : '')) + '</time></div>' +
-        '<div class="b"><span>' + (c.last_text ? esc((c.last_sender && c.kind !== 'direct' ? c.last_sender + ': ' : '') + c.last_text) : 'بدون پیام') + '</span>' +
+      b.innerHTML = chatAv(c) + (c.locked ? '' : '') + '<div class="mid"><div class="t"><b>' + esc(c.title) + '</b><time>' + esc(listTime(c.last_text ? c.last_at : '')) + '</time></div>' +
+        '<div class="b"><span>' + (c.locked ? '<span class="lk">' + ic('lock') + '</span>' : '') + (c.last_text ? esc((c.last_sender && c.kind !== 'direct' ? c.last_sender + ': ' : '') + c.last_text) : 'بدون پیام') + '</span>' +
         (c.unread ? '<em class="bd" style="font-style:normal">' + fa(c.unread > 99 ? '99+' : c.unread) + '</em>' : '') + '</div></div>';
       b.onclick = function () { go(c.id); };
       box.appendChild(b);
@@ -214,7 +226,7 @@
     $('cScroll').innerHTML = '<div class="c-hello">' + ic('chat') + '<h3>پیام‌رسان س.ح.ن</h3><p>یک گفتگو را از فهرست انتخاب کنید یا گفتگوی تازه‌ای شروع کنید.</p></div>';
     renderList();
   }
-  function canSend() { return st && st.curChat && !st.selMode; }
+  function canSend() { return st && st.curChat && !st.curChat.locked && !st.selMode; }
   function atBottom() { var sc = $('cScroll'); return sc.scrollHeight - sc.scrollTop - sc.clientHeight < 140; }
   function toBottom(smooth) {
     var sc = $('cScroll'); if (!sc) return;
@@ -269,10 +281,10 @@
       $('sDel').onclick = function () { deleteMsgs(selectedMsgs()); };
       return;
     }
-    var sub = c.kind === 'support' ? (st.staff ? (c.sub ? c.sub + ' · ' : '') + 'گفتگوی پشتیبانی' : 'پیام شما برای همه‌ی همکاران پشتیبانی ارسال می‌شود')
+    var sub = c.locked ? 'قفل‌شده · طرف مقابل حذف شده است' : c.kind === 'support' ? (st.staff ? (c.sub ? c.sub + ' · ' : '') + 'گفتگوی پشتیبانی' : 'پیام شما برای همه‌ی همکاران پشتیبانی ارسال می‌شود')
       : c.kind === 'group' ? fa(c.members) + ' عضو' : 'گفتگوی خصوصی';
     h.innerHTML = (st.staff ? '<button class="btn icon ghost back" id="cBack" type="button" aria-label="بازگشت">' + ic('back') + '</button>' : '') +
-      avatar(c.title, c.kind) + '<div class="who2"><b>' + esc(c.title) + '</b><span>' + esc(sub) + '</span></div>' +
+      chatAv(c) + '<div class="who2"><b>' + esc(c.title) + '</b><span>' + esc(sub) + '</span></div>' +
       (st.staff ? '<button class="btn icon ghost" id="cInfo" type="button" aria-label="اطلاعات گفتگو">' + ic('info') + '</button>' : '');
     if (st.staff) {
       $('cBack').onclick = function () { st.app.classList.remove('in-chat'); st.opts.onBack && st.opts.onBack(); };
@@ -306,9 +318,10 @@
   function msgNode(m) {
     var mine = m.sender_id === st.me.id, c = st.curChat;
     var row = document.createElement('div'); row.className = 'cm' + (mine ? ' mine' : '') + (st.sel[m.id] ? ' sel' : ''); row.dataset.id = m.id;
-    var h = hue(m.sender_name), b = '';
+    var h = hue(m.sender_name), b = '', av = '';
+    if (!mine && c.kind !== 'direct') av = '<div class="cm-av">' + avatar(m.sender_name, 'user', 'sm', m.sender_id || m.sender_name, m.sender_role === 'employee' ? 'employee' : 'user') + '</div>';
     if (m.deleted) {
-      row.innerHTML = '<div class="sel-box">' + ic('check') + '</div><div class="bub deleted">این پیام حذف شد<div class="meta">' + esc(hm(m.created_at)) + '</div></div>';
+      row.innerHTML = '<div class="sel-box">' + ic('check') + '</div>' + (!mine && c.kind !== 'direct' ? '<div class="cm-av"></div>' : '') + '<div class="bub deleted">این پیام حذف شد<div class="meta">' + esc(hm(m.created_at)) + '</div></div>';
       bindRow(row, m); return row;
     }
     if (!mine && c.kind !== 'direct') {
@@ -328,7 +341,7 @@
     if (m._tmp && m._state === 'sending') meta += ic('clock');
     if (m._state === 'failed') meta = '<span class="retry" data-retry="1">ارسال نشد؛ تلاش دوباره</span>';
     b += '<div class="meta">' + meta + '</div>';
-    row.innerHTML = '<div class="sel-box">' + ic('check') + '</div><div class="bub' + (m._state === 'failed' ? ' failed' : '') + '">' + b +
+    row.innerHTML = '<div class="sel-box">' + ic('check') + '</div>' + av + '<div class="bub' + (m._state === 'failed' ? ' failed' : '') + '">' + b +
       (m._tmp ? '' : '<button type="button" class="mact" aria-label="گزینه‌ها">' + ic('chevron') + '</button>') + '</div>';
     hydrate(row, m); bindRow(row, m);
     return row;
@@ -456,14 +469,16 @@
   }
 
   /* ---------- دریافت پیام‌های تازه (polling) ---------- */
-  function schedule() { clearTimeout(st && st.pollT); if (st) st.pollT = setTimeout(loop, 2500); }
+  function schedule() { clearTimeout(st && st.pollT); if (st) st.pollT = setTimeout(loop, window.SHN_POLL_MS || (sb.realtime.connected() ? 8000 : 2500)); }
+  /* با هر خبر از Realtime بلافاصله پیام‌ها و فهرست را تازه می‌کند (بدون رفرش) */
+  function pollSoon() { if (!st) return; clearTimeout(st.soonT); st.soonT = setTimeout(function () { if (st) pollNow(true); }, 80); }
   function loop() { if (!st) return; pollNow().then(schedule, schedule); }
-  async function pollNow() {
-    if (!st || document.hidden) return;
+  async function pollNow(force) {
+    if (!st) return;
     st.tick++;
     var tasks = [];
-    if (st.cur) tasks.push(pollMsgs());
-    if (st.tick % 3 === 0 || !st.cur) tasks.push(loadChats().catch(function () {}));
+    if (st.cur && !document.hidden) tasks.push(pollMsgs());
+    if (force || st.tick % 3 === 0 || !st.cur) tasks.push(loadChats().catch(function () {}));
     await Promise.all(tasks);
   }
   async function pollMsgs() {
@@ -531,6 +546,12 @@
   /* ---------- نوار نوشتن ---------- */
   function renderComposer() {
     var c = $('cComp'); c.hidden = false;
+    if (st.curChat && st.curChat.locked) {
+      c.innerHTML = '<div class="c-blocked">' + ic('lock') + '<p>این گفتگو قفل شده است؛ طرف مقابل حذف شده و دیگر نمی‌توان پیام فرستاد.</p>' +
+        (st.staff ? '<button class="btn danger" id="cRemove" type="button">' + ic('trash') + '<span>حذف این گفتگو</span></button>' : '') + '</div>';
+      var rb = $('cRemove'); if (rb) rb.onclick = removeLocked;
+      return;
+    }
     c.innerHTML =
       '<div id="cCtx"></div><div class="c-tray" id="cTray" hidden></div>' +
       '<div class="c-row2" id="cRow"><button class="c-round" id="cAtt" type="button" aria-label="پیوست فایل" title="پیوست">' + ic('clip') + '</button>' +
@@ -745,13 +766,13 @@
   function showMenu(m, anchor, evt) {
     closeMenu();
     var mine = m.sender_id === st.me.id, items = [];
-    items.push(['reply', 'پاسخ', function () { startReply(m); }]);
-    if (st.staff) items.push(['share', 'فوروارد', function () { forwardDialog([m]); }]);
+    if (!st.curChat.locked) items.push(['reply', 'پاسخ', function () { startReply(m); }]);
+    if (st.staff) items.push(['share', 'فوروارد', function () { forwardDialog([m]); }]);  // فوروارد به گفتگوهای دیگر آزاد است
     if (m.kind === 'text' || m.body) items.push(['copy', 'کپی متن', function () {
       (navigator.clipboard ? navigator.clipboard.writeText(m.body) : Promise.reject()).then(function () { S.toast('کپی شد.', 'success'); }, function () { S.toast('کپی نشد.', 'error'); });
     }]);
     if (m.file_path) items.push(['download', 'دانلود', function () { urlFor(m.file_path).then(function (u) { window.open(dlUrl(u, m.file_name), '_blank', 'noopener'); }); }]);
-    if (mine && (m.kind === 'text' || m.body !== undefined)) items.push(['edit', 'ویرایش', function () { startEdit(m); }]);
+    if (mine && !st.curChat.locked) items.push(['edit', 'ویرایش', function () { startEdit(m); }]);
     if (st.staff || mine) items.push(['select', 'انتخاب', function () { enterSelect(m.id); }]);
     if (mine) items.push(['trash', 'حذف', function () { deleteMsgs([m]); }, true]);
     var menu = document.createElement('div'); menu.className = 'mmenu';
@@ -806,9 +827,9 @@
     w.innerHTML = '<div class="c-search" style="margin:0 0 10px">' + ic('search') + '<input id="fq" type="search" placeholder="جستجو…" autocomplete="off"></div><div class="pick" id="fl"></div><div class="muted" style="font-size:12px;margin-top:8px">' + fa(list.length) + ' پیام فوروارد می‌شود.</div>';
     function draw() {
       var q = w.querySelector('#fq').value.trim().toLowerCase(), box = w.querySelector('#fl'); box.innerHTML = '';
-      st.chats.filter(function (c) { return !q || c.title.toLowerCase().indexOf(q) >= 0; }).forEach(function (c) {
+      st.chats.filter(function (c) { return !c.locked && (!q || c.title.toLowerCase().indexOf(q) >= 0); }).forEach(function (c) {
         var lab = document.createElement('label'); lab.className = 'check' + (chosen[c.id] ? ' sel' : '');
-        lab.innerHTML = '<input type="checkbox"' + (chosen[c.id] ? ' checked' : '') + '>' + avatar(c.title, c.kind) + '<div class="who3"><b>' + esc(c.title) + '</b><span>' + (c.kind === 'support' ? 'گفتگوی پشتیبانی' : c.kind === 'group' ? 'گروه' : 'خصوصی') + '</span></div>';
+        lab.innerHTML = '<input type="checkbox"' + (chosen[c.id] ? ' checked' : '') + '>' + chatAv(c) + '<div class="who3"><b>' + esc(c.title) + '</b><span>' + (c.kind === 'support' ? 'گفتگوی پشتیبانی' : c.kind === 'group' ? 'گروه' : 'خصوصی') + '</span></div>';
         lab.querySelector('input').onchange = function () { if (this.checked) chosen[c.id] = true; else delete chosen[c.id]; lab.classList.toggle('sel', this.checked); };
         box.appendChild(lab);
       });
@@ -859,7 +880,7 @@
     people.forEach(function (p) {
       var nm = S.fullName(p), lab = document.createElement(single ? 'button' : 'label');
       lab.className = 'check' + (chosen && chosen[p.id] ? ' sel' : ''); if (single) { lab.type = 'button'; lab.style.width = '100%'; lab.style.textAlign = 'right'; }
-      lab.innerHTML = (single ? '' : '<input type="checkbox"' + (chosen[p.id] ? ' checked' : '') + '>') + avatar(nm, 'user') + '<div class="who3"><b>' + esc(nm) + '</b><span>کارمند</span></div>';
+      lab.innerHTML = (single ? '' : '<input type="checkbox"' + (chosen[p.id] ? ' checked' : '') + '>') + avatar(nm, 'user', '', p.id, 'employee') + '<div class="who3"><b>' + esc(nm) + '</b><span>کارمند</span></div>';
       if (single) lab.onclick = function () { onPick(p); };
       else lab.querySelector('input').onchange = function () { if (this.checked) chosen[p.id] = true; else delete chosen[p.id]; lab.classList.toggle('sel', this.checked); };
       box.appendChild(lab);
@@ -898,19 +919,32 @@
     draw();
   }
 
+  async function removeLocked() {
+    var c = st.curChat; if (!c) return;
+    if (!await S.confirmBox('گفتگوی «' + c.title + '» با همه‌ی پیام‌ها و فایل‌هایش برای همیشه حذف شود؟', { title: 'حذف گفتگو', danger: true, okText: 'حذف گفتگو' })) return;
+    var r = await sb.rpc('chat_remove', { p_chat: c.id }); if (r.error) { S.toast(S.errMsg(r.error), 'error'); return; }
+    S.toast('گفتگو حذف شد.', 'success'); await leftChat();
+  }
   /* ---------- اطلاعات گفتگو ---------- */
   async function infoDialog() {
     var c = st.curChat; if (!c) return;
     var w = document.createElement('div');
     if (c.kind === 'support') {
-      w.innerHTML = '<div class="info-top">' + avatar(c.title, 'user', 'lg') + '<h3>' + esc(c.title) + '</h3><p dir="auto">' + esc(c.sub || '') + '</p></div>' +
+      w.innerHTML = '<div class="info-top">' + chatAv(c, 'lg') + '<h3>' + esc(c.title) + '</h3><p dir="auto">' + esc(c.sub || '') + '</p></div>' +
+        (c.locked ? '<p class="muted" style="font-size:12.5px;line-height:2">این کاربر حذف شده است؛ گفتگو قفل است و فقط تاریخچه‌ی آن باقی مانده.</p>' :
         '<p class="muted" style="font-size:12.5px;line-height:2">این گفتگوی پشتیبانی است؛ پیام‌های این کاربر برای همه‌ی کارمندان دیده می‌شود و هر کارمندی می‌تواند پاسخ دهد.</p>' +
-        '<a class="btn wide" style="margin-top:12px" href="employee_dashboard.html#/people">' + ic('users') + '<span>مدیریت کاربر در بخش «افراد»</span></a>';
-      S.modal({ title: 'اطلاعات کاربر', body: w, footer: false, focus: false }); return;
+        '<a class="btn wide" style="margin-top:12px" href="employee_dashboard.html#/people">' + ic('users') + '<span>مدیریت کاربر در بخش «افراد»</span></a>') +
+        (c.locked ? '<button class="btn danger wide" id="rmL" type="button" style="margin-top:12px">' + ic('trash') + '<span>حذف این گفتگو</span></button>' : '');
+      var mi0 = S.modal({ title: 'اطلاعات کاربر', body: w, footer: false, focus: false });
+      var rl = w.querySelector('#rmL'); if (rl) rl.onclick = function () { mi0.close(); removeLocked(); };
+      return;
     }
     if (c.kind === 'direct') {
-      w.innerHTML = '<div class="info-top">' + avatar(c.title, 'user', 'lg') + '<h3>' + esc(c.title) + '</h3><p>گفتگوی خصوصی بین شما و این همکار</p></div>';
-      S.modal({ title: 'اطلاعات گفتگو', body: w, footer: false, focus: false }); return;
+      w.innerHTML = '<div class="info-top">' + chatAv(c, 'lg') + '<h3>' + esc(c.title) + '</h3><p>' + (c.locked ? 'این همکار حذف شده است؛ گفتگو قفل است.' : 'گفتگوی خصوصی بین شما و این همکار') + '</p></div>' +
+        (c.locked ? '<button class="btn danger wide" id="rmL" type="button">' + ic('trash') + '<span>حذف این گفتگو</span></button>' : '');
+      var mi1 = S.modal({ title: 'اطلاعات گفتگو', body: w, footer: false, focus: false });
+      var rl1 = w.querySelector('#rmL'); if (rl1) rl1.onclick = function () { mi1.close(); removeLocked(); };
+      return;
     }
     var mi = S.modal({ title: 'اطلاعات گروه', body: w, footer: false, focus: false });
     async function draw() {
@@ -922,7 +956,7 @@
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn danger" id="leave" type="button">' + ic('logout') + '<span>ترک گروه</span></button>' + (admin ? '<button class="btn danger" id="delG" type="button">' + ic('trash') + '<span>حذف گروه</span></button>' : '') + '</div>';
       var ml = w.querySelector('#ml');
       mem.forEach(function (p) {
-        var row = el('<div class="mem">' + avatar(p.name, 'user', 'sm') + '<div class="who3"><b>' + esc(p.name) + (p.user_id === st.me.id ? ' (شما)' : '') + '</b><span>' + (p.is_admin ? 'مدیر گروه' : 'عضو') + '</span></div></div>');
+        var row = el('<div class="mem">' + avatar(p.name, 'user', 'sm', p.user_id, p.role) + '<div class="who3"><b>' + esc(p.name) + (p.user_id === st.me.id ? ' (شما)' : '') + '</b><span>' + (p.is_admin ? 'مدیر گروه' : 'عضو') + '</span></div></div>');
         if (admin && p.user_id !== st.me.id) {
           var a = el('<button type="button" class="btn icon sm ghost" title="' + (p.is_admin ? 'برداشتن از مدیریت' : 'مدیر کردن') + '">' + ic('shield') + '</button>');
           a.onclick = async function () { var q = await sb.rpc('chat_set_admin', { p_chat: c.id, p_user: p.user_id, p_admin: !p.is_admin }); if (q.error) S.toast(S.errMsg(q.error), 'error'); draw(); };
@@ -979,7 +1013,8 @@
       var r = await sb.rpc('unread_total'); if (!r.error) setTotal(Number(r.data) || 0);
     }
     tick(); watchT = setInterval(tick, 9000);
-    return function () { clearInterval(watchT); watchCb = null; };
+    var off = sb.realtime.on(function () { setTimeout(tick, 80); });
+    return function () { clearInterval(watchT); watchCb = null; off(); };
   }
 
   window.SHN.chat = {

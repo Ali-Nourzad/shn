@@ -202,3 +202,13 @@ body.chat-mode footer.foot{display:none}
   .bub{max-width:88%}
   .c-jump{bottom:92px}
 }
+
+/* آواتار تصویری، قفل و اعضا */
+.c-av.img{background-color:var(--soft);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.cm-av{flex:none;align-self:flex-end;width:34px}
+.cm-av .c-av.sm{width:34px;height:34px}
+.c-row .lk{display:inline-flex;vertical-align:middle;margin-inline-end:4px;color:var(--muted)}
+.c-row .lk .i{width:13px;height:13px}
+.c-blocked{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px}
+.c-blocked>.i{width:26px;height:26px;color:var(--muted)}
+.c-blocked p{margin:0;line-height:1.9}

@@ -120,7 +120,7 @@
     var g = await S.requireRole('employee');
     if (g.profile.status === 'blocked') { await S.signOut(); return; }
     E.me = g.profile;
-    $('whoName').textContent = S.fullName(E.me); $('whoAv').textContent = S.initials(E.me); $('who').hidden = false;
+    $('whoName').textContent = S.fullName(E.me); $('whoAv').textContent = ''; $('whoAv').setAttribute('style', S.avatarStyle(E.me.id, E.me.role)); $('who').hidden = false;
     var mm = S.mountMenu($('menuBtn'), menuItems);
     S.chat.watch(function (n) { var b = $('navChat'); if (!b) return; b.hidden = !n; b.textContent = S.toFa(n > 99 ? '99+' : n); });
     window.addEventListener('hashchange', function () { mm.close(); render(); });

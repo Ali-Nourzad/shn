@@ -179,7 +179,52 @@
       };
     }
 
-    return { auth: authApi, from: from, rpc: rpc, storage: { from: storageFrom } };
+    /* Realtime: اتصال WebSocket (پروتکل Phoenix) فقط برای «خبر دادن» تغییرِ جدول‌های پیام‌رسان.
+       اگر Realtime فعال نباشد یا قطع شود، برنامه خودکار با polling کار می‌کند. */
+    var rt = { ws: null, subs: [], tries: 0, hb: 0, tk: 0, ref: 0, ok: false, retry: 0, token: '' };
+    var RT_TOPIC = 'realtime:shn-chat';
+    function rtSend(o) { try { if (rt.ws && rt.ws.readyState === 1) rt.ws.send(JSON.stringify(o)); } catch (e) {} }
+    async function rtConnect() {
+      if (rt.ws || !rt.subs.length || typeof WebSocket === 'undefined') return;
+      var s = await currentSession(), token = (s && s.access_token) || key; rt.token = token;
+      var ws;
+      try { ws = new WebSocket(url.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(key) + '&vsn=1.0.0'); } catch (e) { return; }
+      rt.ws = ws;
+      ws.onopen = function () {
+        rtSend({ topic: RT_TOPIC, event: 'phx_join', ref: String(++rt.ref), join_ref: '1', payload: {
+          config: { broadcast: { ack: false, self: false }, presence: { key: '' }, private: false,
+            postgres_changes: [{ event: '*', schema: 'public', table: 'messages' }, { event: '*', schema: 'public', table: 'chats' }] },
+          access_token: token } });
+        rt.hb = setInterval(function () { rtSend({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++rt.ref) }); }, 25000);
+        rt.tk = setInterval(async function () {
+          var cs = await currentSession(), t = cs && cs.access_token;
+          if (t && t !== rt.token) { rt.token = t; rtSend({ topic: RT_TOPIC, event: 'access_token', payload: { access_token: t }, ref: String(++rt.ref) }); }
+        }, 60000);
+      };
+      ws.onmessage = function (e) {
+        var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+        if (m.event === 'phx_reply' && m.topic === RT_TOPIC) { rt.ok = !!(m.payload && m.payload.status === 'ok'); }
+        else if (m.event === 'postgres_changes') { rt.subs.slice().forEach(function (f) { try { f((m.payload && m.payload.data) || {}); } catch (x) {} }); }
+      };
+      var done = function () {
+        if (rt.ws !== ws) return;
+        clearInterval(rt.hb); clearInterval(rt.tk); rt.ws = null; rt.ok = false;
+        if (rt.subs.length) { rt.tries++; clearTimeout(rt.retry); rt.retry = setTimeout(rtConnect, Math.min(30000, 1000 * Math.pow(2, Math.min(rt.tries, 5)))); }
+      };
+      ws.onclose = done; ws.onerror = function () { try { ws.close(); } catch (x) {} };
+    }
+    var realtime = {
+      on: function (cb) {
+        rt.subs.push(cb); rtConnect();
+        return function () {
+          rt.subs = rt.subs.filter(function (f) { return f !== cb; });
+          if (!rt.subs.length) { clearTimeout(rt.retry); clearInterval(rt.hb); clearInterval(rt.tk); var w = rt.ws; rt.ws = null; rt.ok = false; try { w && w.close(); } catch (e) {} }
+        };
+      },
+      connected: function () { return rt.ok; }
+    };
+
+    return { auth: authApi, from: from, rpc: rpc, storage: { from: storageFrom }, realtime: realtime };
   }
   window.supabase = { createClient: createClient };
 })();

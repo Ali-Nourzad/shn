@@ -328,6 +328,10 @@ create table if not exists public.chats (
 );
 create unique index if not exists chats_support_uq on public.chats(owner_id) where kind = 'support';
 create unique index if not exists chats_direct_uq  on public.chats(direct_key) where kind = 'direct';
+-- گفتگوی قفل‌شده: کاربر/کارمندِ طرف مقابل حذف شده؛ تاریخچه می‌ماند ولی کسی نمی‌تواند پیام بدهد
+alter table public.chats add column if not exists locked boolean not null default false;
+alter table public.chats drop constraint if exists chats_owner_id_fkey;
+alter table public.chats add constraint chats_owner_id_fkey foreign key (owner_id) references public.profiles(id) on delete set null;
 
 create table if not exists public.chat_members (
   chat_id uuid not null references public.chats(id) on delete cascade,
@@ -377,6 +381,10 @@ language sql stable security definer set search_path = public as $$
          or exists (select 1 from public.chat_members m where m.chat_id = c.id and m.user_id = me.id) )
   );
 $$;
+create or replace function public.chat_locked(cid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select locked from public.chats where id = cid), false);
+$$;
 create or replace function public.chat_is_admin(cid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select public.is_employee() and exists (select 1 from public.chat_members
@@ -402,7 +410,7 @@ create policy chat_reads_select on public.chat_reads for select using (user_id =
 drop policy if exists messages_select on public.messages;
 create policy messages_select on public.messages for select using (public.chat_can(chat_id));
 drop policy if exists messages_insert on public.messages;
-create policy messages_insert on public.messages for insert with check (sender_id = auth.uid() and public.chat_can(chat_id));
+create policy messages_insert on public.messages for insert with check (sender_id = auth.uid() and public.chat_can(chat_id) and not public.chat_locked(chat_id));
 
 revoke all on public.chats, public.chat_members, public.chat_reads, public.messages from anon;
 revoke insert, update, delete on public.chats, public.chat_members, public.chat_reads from authenticated;
@@ -415,6 +423,7 @@ create or replace function public.messages_before() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare r record; own boolean;
 begin
+  if public.chat_locked(new.chat_id) then raise exception 'chat_locked'; end if;
   new.sender_id := auth.uid();
   select coalesce(nullif(trim(coalesce(first_name,'') || ' ' || coalesce(last_name,'')), ''), 'کاربر'), role
     into new.sender_name, new.sender_role from public.profiles where id = auth.uid();
@@ -486,7 +495,7 @@ declare m public.messages;
 begin
   select * into m from public.messages where id = p_id;
   if not found or m.sender_id is distinct from auth.uid() or m.deleted then raise exception 'forbidden'; end if;
-  if not public.chat_can(m.chat_id) then raise exception 'forbidden'; end if;
+  if not public.chat_can(m.chat_id) or public.chat_locked(m.chat_id) then raise exception 'forbidden'; end if;
   if m.kind = 'text' and length(trim(coalesce(p_body,''))) = 0 then raise exception 'empty_message'; end if;
   if char_length(coalesce(p_body,'')) > 4000 then raise exception 'too_long'; end if;
   update public.messages set body = coalesce(p_body,''), edited = true, updated_at = now() where id = p_id;
@@ -631,21 +640,23 @@ end $$;
 drop function if exists public.my_chats();
 create or replace function public.my_chats() returns table (
   id uuid, kind text, title text, sub text, last_at timestamptz, last_text text, last_sender text,
-  unread bigint, members bigint, peer_id uuid
+  unread bigint, members bigint, peer_id uuid, locked boolean
 ) language sql stable security definer set search_path = public as $$
   with me as (select p.id, p.role from public.profiles p where p.id = auth.uid() and p.status = 'active')
   select c.id, c.kind,
-    case c.kind when 'support' then (case when me.role = 'employee' then public.person_name(c.owner_id) else 'پشتیبانی' end)
-                when 'direct'  then public.person_name((select m.user_id from public.chat_members m where m.chat_id = c.id and m.user_id <> me.id limit 1))
-                else c.title end,
-    case c.kind when 'support' then (case when me.role = 'employee' then (select nullif(coalesce(nullif(pp.phone,''), pp.email),'') from public.profiles pp where pp.id = c.owner_id) else '' end)
-                else '' end,
+    case when c.locked and c.kind <> 'group' then c.title
+         when c.kind = 'support' then (case when me.role = 'employee' then public.person_name(c.owner_id) else 'پشتیبانی' end)
+         when c.kind = 'direct'  then public.person_name((select m.user_id from public.chat_members m where m.chat_id = c.id and m.user_id <> me.id limit 1))
+         else c.title end,
+    case when c.kind = 'support' and me.role = 'employee' then coalesce((select nullif(coalesce(nullif(pp.phone,''), pp.email),'') from public.profiles pp where pp.id = c.owner_id), '')
+         else '' end,
     c.last_at, c.last_text, c.last_sender,
     (select count(*) from public.messages m where m.chat_id = c.id and not m.deleted and m.sender_id is distinct from me.id
         and m.created_at > coalesce((select r.last_read_at from public.chat_reads r where r.chat_id = c.id and r.user_id = me.id), '-infinity'::timestamptz)),
     case when c.kind = 'group' then (select count(*) from public.chat_members m where m.chat_id = c.id) else 0 end,
     case when c.kind = 'direct' then (select m.user_id from public.chat_members m where m.chat_id = c.id and m.user_id <> me.id limit 1)
-         when c.kind = 'support' then c.owner_id else null end
+         when c.kind = 'support' then c.owner_id else null end,
+    c.locked
   from public.chats c, me
   where public.chat_can(c.id)
     and (c.kind <> 'support' or c.last_text <> '' or c.owner_id = me.id)
@@ -677,7 +688,46 @@ begin
   return exists (select 1 from public.messages m where m.file_path = fname and public.chat_can(m.chat_id));
 end $$;
 
-grant execute on function public.chat_can(uuid), public.chat_is_admin(uuid), public.person_name(uuid),
+-- وقتی کاربر/کارمندی حذف می‌شود: گفتگوهای پشتیبانی و خصوصی‌اش قفل می‌شود و از گروه‌ها خارج می‌شود (گروه‌ها سر جایشان می‌مانند)
+create or replace function public.profiles_lock_chats() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare nm text; g record;
+begin
+  nm := coalesce(nullif(trim(coalesce(old.first_name,'') || ' ' || coalesce(old.last_name,'')), ''), nullif(old.email,''), 'کاربر حذف‌شده');
+  update public.chats set locked = true, title = nm where kind = 'support' and owner_id = old.id;
+  for g in select c.id, c.locked from public.chats c join public.chat_members m on m.chat_id = c.id where c.kind = 'direct' and m.user_id = old.id loop
+    if g.locked then delete from public.chats where id = g.id;               -- طرف دیگر هم قبلاً حذف شده بود
+    else update public.chats set locked = true, title = nm where id = g.id; end if;
+  end loop;
+  for g in select c.id from public.chats c join public.chat_members m on m.chat_id = c.id where c.kind = 'group' and m.user_id = old.id loop
+    delete from public.chat_members where chat_id = g.id and user_id = old.id;
+    if not exists (select 1 from public.chat_members where chat_id = g.id) then
+      delete from public.chats where id = g.id;
+    elsif not exists (select 1 from public.chat_members where chat_id = g.id and is_admin) then
+      update public.chat_members set is_admin = true
+        where chat_id = g.id and user_id = (select user_id from public.chat_members where chat_id = g.id order by joined_at limit 1);
+    end if;
+  end loop;
+  delete from public.chat_reads where user_id = old.id;
+  return old;
+end $$;
+drop trigger if exists profiles_lock_chats_trg on public.profiles;
+create trigger profiles_lock_chats_trg before delete on public.profiles for each row execute function public.profiles_lock_chats();
+
+-- حذف گفتگوی قفل‌شده (فقط کارمند) — یعنی «حذف آن شخص از گفتگوهای من»
+create or replace function public.chat_remove(p_chat uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_employee() or not public.chat_can(p_chat)
+     or not exists (select 1 from public.chats where id = p_chat and locked and kind in ('support','direct')) then
+    raise exception 'forbidden';
+  end if;
+  begin delete from storage.objects where bucket_id = 'chat' and name like p_chat::text || '/%';
+  exception when others then null; end;
+  delete from public.chats where id = p_chat;
+end $$;
+
+grant execute on function public.chat_locked(uuid), public.chat_remove(uuid), public.chat_can(uuid), public.chat_is_admin(uuid), public.person_name(uuid),
   public.edit_message(uuid,text), public.delete_message(uuid), public.support_chat(), public.chat_direct(uuid),
   public.chat_create_group(text,uuid[]), public.chat_add_members(uuid,uuid[]), public.chat_remove_member(uuid,uuid),
   public.chat_set_admin(uuid,uuid,boolean), public.chat_rename(uuid,text), public.chat_leave(uuid), public.chat_delete(uuid),
@@ -696,6 +746,19 @@ begin
     using (bucket_id = 'chat' and public.chat_file_ok(name, false));
 exception when others then
   raise notice 'تنظیم Storage پیام‌رسان انجام نشد (در Supabase > Storage یک باکت خصوصی به نام chat بسازید): %', sqlerrm;
+end $$;
+
+-- ارسال لحظه‌ای (Realtime): فقط یک «خبر» می‌دهد؛ خود پیام‌ها همچنان با RLS خوانده می‌شوند
+do $$
+declare t text;
+begin
+  foreach t in array array['messages','chats'] loop
+    begin
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    exception when duplicate_object then null;
+              when others then raise notice 'Realtime برای % فعال نشد: %', t, sqlerrm;
+    end;
+  end loop;
 end $$;
 
 -- ---------- ۱۰) کد کارمند اول ----------

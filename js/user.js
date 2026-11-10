@@ -120,7 +120,7 @@
   }
   function head() {
     $('hello').textContent = S.fullName(me);
-    $('whoName').textContent = S.fullName(me); $('whoAv').textContent = S.initials(me); $('who').hidden = false;
+    $('whoName').textContent = S.fullName(me); $('whoAv').textContent = ''; $('whoAv').setAttribute('style', S.avatarStyle(me.id, me.role)); $('who').hidden = false;
   }
 
   (async function init() {

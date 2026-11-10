@@ -77,7 +77,7 @@
       var a = accessInfo(p), row = document.createElement('div');
       row.className = 'person fade' + (p.status === 'blocked' ? ' blocked' : '');
       row.innerHTML =
-        '<div class="avatar">' + S.esc(S.initials(p)) + '</div>' +
+        '<div class="avatar" style="' + S.avatarStyle(p.id, p.role) + '"></div>' +
         '<div class="who-t" style="min-width:0"><div class="nm">' + S.esc(S.fullName(p)) + '</div><div class="em">' + S.esc(p.email || '') + '</div></div>' +
         '<div class="ph">' + S.esc(p.phone || '—') + '<div class="muted" style="direction:rtl;font-size:11.5px">عضویت: ' + S.fmtDate(p.created_at) + '</div></div>' +
         '<div class="tags"><span class="badge ' + a.cls + '">' + ic('lock') + S.esc(a.txt) + '</span>' + (p.status === 'blocked' ? '<span class="badge bad">مسدود</span>' : '<span class="badge ok">فعال</span>') + '</div>' +

@@ -34,6 +34,7 @@
       [/rate limit|too many/i, 'تعداد تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.'],
       [/password should be at least/i, 'رمز عبور باید حداقل ۶ کاراکتر باشد.'],
       [/unable to validate email|invalid email/i, 'ایمیل واردشده معتبر نیست.'],
+      [/chat_locked/i, 'این گفتگو قفل شده است و دیگر نمی‌توان در آن پیام فرستاد.'],
       [/empty_message/i, 'پیام خالی است.'],
       [/title_required/i, 'نام گروه را بنویسید.'],
       [/last_admin/i, 'گروه باید حداقل یک مدیر داشته باشد.'],
@@ -268,6 +269,30 @@
     try { if (sb) await sb.auth.signOut(); } catch (e) {}
     if (redirect !== false) location.replace('index.html');
   }
+
+  /* ---------- آواتار تصادفی (بدون نوشته): کارمندان تم «شفق» آبی/سبز، کاربران تم «غروب» گرم ---------- */
+  var avCache = {};
+  function hash32(str) { var h = 2166136261; str = String(str || ''); for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function avatarUri(seed, role) {
+    var key = role + '|' + seed; if (avCache[key]) return avCache[key];
+    var r = rng(hash32(key)), emp = role === 'employee', f = function (n) { return n.toFixed(1); }, sh = '';
+    var h1 = emp ? 178 + r() * 62 : (r() < .5 ? 336 + r() * 24 : r() * 38);          // آبی‌سبز / صورتی‌هلویی
+    var h2 = emp ? h1 + 22 + r() * 26 : h1 + 18 + r() * 24;
+    var c1 = 'hsl(' + f(h1 % 360) + ',' + (emp ? 62 : 82) + '%,' + (emp ? 80 : 86) + '%)', c2 = 'hsl(' + f(h2 % 360) + ',' + (emp ? 60 : 78) + '%,' + (emp ? 66 : 74) + '%)';
+    var a = r() * 360;
+    if (emp) {                       // دایره‌ها و حلقه‌های هم‌مرکز
+      for (var i = 0; i < 3; i++) sh += '<circle cx="' + f(20 + r() * 60) + '" cy="' + f(20 + r() * 60) + '" r="' + f(14 + r() * 26) + '" fill="#fff" fill-opacity="' + f(.16 + r() * .22) + '"/>';
+      sh += '<circle cx="' + f(30 + r() * 40) + '" cy="' + f(30 + r() * 40) + '" r="' + f(16 + r() * 14) + '" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="3"/>';
+    } else {                         // لکه‌ها و موج‌های نرم
+      for (var j = 0; j < 3; j++) sh += '<ellipse cx="' + f(15 + r() * 70) + '" cy="' + f(15 + r() * 70) + '" rx="' + f(16 + r() * 24) + '" ry="' + f(10 + r() * 20) + '" transform="rotate(' + f(r() * 180) + ' 50 50)" fill="#fff" fill-opacity="' + f(.18 + r() * .24) + '"/>';
+      sh += '<path d="M0 ' + f(66 + r() * 16) + ' Q 25 ' + f(46 + r() * 20) + ' 50 ' + f(64 + r() * 10) + ' T 100 ' + f(56 + r() * 20) + ' V100 H0Z" fill="#fff" fill-opacity=".32"/>';
+    }
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" gradientTransform="rotate(' + f(a) + ' .5 .5)"><stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/>' + sh + '</svg>';
+    return (avCache[key] = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29'));
+  }
+  function avatarStyle(seed, role) { return 'background-image:url(' + avatarUri(seed, role) + ');background-size:cover;background-position:center'; }
+
   function initials(p) {
     var a = (p.first_name || '').trim()[0] || '', b = (p.last_name || '').trim()[0] || '';
     return (a + b) || (p.email || '?')[0].toUpperCase();
@@ -317,7 +342,7 @@
   window.SHN = {
     sb: sb, URL: SUPABASE_URL, KEY: SUPABASE_KEY, connectError: connectError, $: $, esc: esc, toFa: toFa, faDigits: faDigits, errMsg: errMsg, fmtDate: fmtDate,
     toast: toast, modal: modal, confirmBox: confirmBox, paletteNode: paletteNode, supportModal: supportModal, mountMenu: mountMenu,
-    getSession: getSession, getProfile: getProfile, requireRole: requireRole, signOut: signOut, initials: initials, fullName: fullName,
+    getSession: getSession, getProfile: getProfile, requireRole: requireRole, signOut: signOut, initials: initials, fullName: fullName, avatarUri: avatarUri, avatarStyle: avatarStyle,
     employeeCreds: employeeCreds, sha256hex: sha256hex, renderItem: renderItem, safeUrl: safeUrl, KIND: KIND, KIND_ICON: KIND_ICON, SUPPORT: SUPPORT, fatal: fatal
   };
   document.addEventListener('DOMContentLoaded', function () { window.icInit && icInit(); });
