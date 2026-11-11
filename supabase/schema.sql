@@ -18,6 +18,9 @@ alter table public.profiles add column if not exists phone      text not null de
 alter table public.profiles add column if not exists status     text not null default 'active';
 alter table public.profiles add column if not exists access_all boolean not null default true;
 alter table public.profiles add column if not exists created_at timestamptz not null default now();
+-- «مدیر اصلی»: همیشه دقیقاً یک کارمند (فقط او کارمندان و کدها را مدیریت می‌کند)
+alter table public.profiles add column if not exists is_owner boolean not null default false;
+create unique index if not exists profiles_one_owner on public.profiles (is_owner) where is_owner;
 
 -- پروفایلِ بدون حساب ورود را پاک و کلید خارجی را با «حذف زنجیره‌ای» دوباره می‌سازد
 -- (بدون این، حذف کاربر با خطای profiles_id_fkey رد می‌شود)
@@ -89,8 +92,7 @@ create table if not exists public.page_access (
 -- (ایمیل و رمزش از روی همان کد محاسبه می‌شود) و نقشش «کارمند» است.
 -- حذف کد = حذف حساب = قطع فوری دسترسی.
 drop function if exists public.redeem_employee_code(text);
-drop table if exists public.employee_codes;
-create table public.employee_codes (
+create table if not exists public.employee_codes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null unique references public.profiles(id) on delete cascade,
   label text not null default '',
@@ -99,13 +101,19 @@ create table public.employee_codes (
   created_at timestamptz not null default now(),
   last_login_at timestamptz
 );
-create unique index employee_codes_code_uq on public.employee_codes (upper(code));
+create unique index if not exists employee_codes_code_uq on public.employee_codes (upper(code));
 
 -- ---------- ۵) توابع کمکی ----------
 create or replace function public.is_employee() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.profiles
                  where id = auth.uid() and role = 'employee' and status = 'active');
+$$;
+
+create or replace function public.is_owner() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles
+                 where id = auth.uid() and role = 'employee' and status = 'active' and is_owner);
 $$;
 
 create or replace function public.can_view_root(rid uuid) returns boolean
@@ -181,7 +189,7 @@ create policy access_select on public.page_access for select
 
 drop policy if exists codes_all on public.employee_codes;
 create policy codes_all on public.employee_codes for all
-  using (public.is_employee()) with check (public.is_employee());
+  using (public.is_owner()) with check (public.is_owner());
 
 -- تغییر پروفایل و دسترسی فقط از راه توابع زیر (نه مستقیم از مرورگر)
 revoke insert, update, delete on public.profiles    from anon, authenticated;
@@ -202,6 +210,12 @@ begin
     raise exception 'bad_value';
   end if;
   if p_id = me then               -- کارمند نمی‌تواند نقش/وضعیت خودش را خراب کند
+    p_role := 'employee'; p_status := 'active';
+  end if;
+  -- فقط مدیر اصلی می‌تواند به کارمندان دست بزند یا کسی را کارمند کند
+  if (p_role = 'employee' or exists (select 1 from public.profiles where id = p_id and role = 'employee'))
+     and not public.is_owner() then raise exception 'owner_only'; end if;
+  if exists (select 1 from public.profiles where id = p_id and is_owner) then
     p_role := 'employee'; p_status := 'active';
   end if;
 
@@ -240,6 +254,10 @@ language plpgsql security definer set search_path = public, auth as $$
 begin
   if not public.is_employee() then raise exception 'forbidden'; end if;
   if p_id = auth.uid() then raise exception 'cannot_delete_self'; end if;
+  if exists (select 1 from public.profiles where id = p_id and is_owner) then raise exception 'owner_protected'; end if;
+  if exists (select 1 from public.profiles where id = p_id and role = 'employee') and not public.is_owner() then
+    raise exception 'owner_only';
+  end if;
   delete from public.page_access where user_id = p_id;
   delete from public.profiles where id = p_id;   -- کدها و دسترسی‌ها همراهش پاک می‌شوند
   delete from auth.users where id = p_id;
@@ -287,8 +305,32 @@ create or replace function public.admin_create_employee(p_label text, p_code tex
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_employee() then raise exception 'forbidden'; end if;
+  if not public.is_owner() then raise exception 'owner_only'; end if;
   return public._create_employee(p_label, p_code, auth.uid());
 end $$;
+
+-- واگذاری مدیریت اصلی به یک کارمند دیگر (فقط مدیر اصلیِ فعلی)
+create or replace function public.transfer_ownership(p_to uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_owner() then raise exception 'owner_only'; end if;
+  if p_to = auth.uid() then raise exception 'bad_value'; end if;
+  if not exists (select 1 from public.profiles where id = p_to and role = 'employee' and status = 'active') then
+    raise exception 'not_found';
+  end if;
+  update public.profiles set is_owner = false where id = auth.uid();
+  update public.profiles set is_owner = true where id = p_to;
+end $$;
+
+-- مدیر اصلی را نمی‌شود حذف کرد (باید اول مدیریت را به کارمند دیگری داد)
+create or replace function public.profiles_protect_owner() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.is_owner then raise exception 'owner_protected'; end if;
+  return old;
+end $$;
+drop trigger if exists profiles_a_protect_owner_trg on public.profiles;
+create trigger profiles_a_protect_owner_trg before delete on public.profiles for each row execute function public.profiles_protect_owner();
 
 -- ثبت زمان آخرین ورود
 create or replace function public.touch_login() returns void
@@ -305,7 +347,7 @@ $$;
 
 grant execute on function public.is_employee(), public.can_view_root(uuid),
   public.admin_save_person(uuid,text,text,text,text,text,text,boolean,uuid[],text,boolean),
-  public.admin_delete_person(uuid), public.admin_create_employee(text,text), public.touch_login(),
+  public.admin_delete_person(uuid), public.admin_create_employee(text,text), public.is_owner(), public.transfer_ownership(uuid), public.touch_login(),
   public.update_my_profile(text,text,text) to authenticated;
 grant select on public.profiles, public.pages, public.page_access to authenticated;
 grant select, insert, update, delete on public.pages to authenticated;
@@ -768,6 +810,12 @@ do $$
 begin
   if not exists (select 1 from public.employee_codes where upper(code) = 'F4Z2-KE9H-T643') then
     perform public._create_employee('کارمند اول', 'F4Z2-KE9H-T643', null);
+  end if;
+  -- اگر مدیر اصلی نبود (مثلاً نصب قدیمی)، قدیمی‌ترین کارمند مدیر اصلی می‌شود
+  if not exists (select 1 from public.profiles where is_owner) then
+    update public.profiles set is_owner = true
+     where id = (select p.id from public.profiles p where p.role = 'employee' and p.status = 'active'
+                 order by p.created_at, p.id limit 1);
   end if;
 end $$;
 

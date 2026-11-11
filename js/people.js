@@ -35,10 +35,10 @@
     var app = $('app');
     app.innerHTML = E.crumbs([{ t: 'افراد' }]) +
       '<div class="page-head fade"><div><h1>افراد</h1><p class="sub">کاربران و کارمندان سایت را مدیریت کنید.</p></div></div>' +
-      '<div class="seg fade" style="max-width:380px"><button type="button" data-s="users" class="' + (sub === 'users' ? 'on' : '') + '">کاربران</button><button type="button" data-s="staff" class="' + (sub === 'staff' ? 'on' : '') + '">کارمندان</button></div>' +
+      '<div class="seg fade" style="max-width:380px' + (E.me.is_owner ? '' : ';display:none') + '"><button type="button" data-s="users" class="' + (sub === 'users' ? 'on' : '') + '">کاربران</button>' + (E.me.is_owner ? '<button type="button" data-s="staff" class="' + (sub === 'staff' ? 'on' : '') + '">کارمندان</button>' : '') + '</div>' +
       '<div id="pbody"></div>';
     app.querySelectorAll('.seg button').forEach(function (b) { b.onclick = function () { location.hash = '#/people' + (b.dataset.s === 'staff' ? '/staff' : ''); }; });
-    if (sub === 'staff') await staffView(); else usersView();
+    if (sub === 'staff' && E.me.is_owner) await staffView(); else usersView();
   };
 
   /* ================= کاربران ================= */
@@ -209,12 +209,19 @@
     staff.forEach(function (p) {
       var c = byUser[p.id], me = p.id === E.me.id, shown = false;
       var row = document.createElement('div'); row.className = 'code-row';
-      row.innerHTML = '<div style="min-width:0"><div style="font-weight:700">' + S.esc(c ? c.label || 'بدون نام' : S.fullName(p)) + (me ? ' <span class="badge acc">شما</span>' : '') + '</div>' +
+      row.innerHTML = '<div style="min-width:0"><div style="font-weight:700">' + S.esc(c ? c.label || 'بدون نام' : S.fullName(p)) + (me ? ' <span class="badge acc">شما</span>' : '') + (p.is_owner ? ' <span class="badge ok">مدیر اصلی</span>' : '') + '</div>' +
         (c ? '<code class="cv">••••-••••-••••</code>' : '<div class="muted" style="font-size:12px">حساب قدیمی (بدون کد) — ' + S.esc(p.email || '') + '</div>') +
         '<div class="muted" style="font-size:11.5px">ساخته‌شده: ' + S.fmtDate(p.created_at) + (c ? ' · آخرین ورود: ' + (c.last_login_at ? S.fmtDate(c.last_login_at) : 'هنوز نه') : '') + '</div></div>' +
         '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
         (c ? '<button class="btn sm icon" data-a="eye" type="button" aria-label="نمایش کد">' + ic('eye') + '</button><button class="btn sm icon" data-a="copy" type="button" aria-label="کپی کد">' + ic('copy') + '</button>' : '') +
-        (me ? '' : '<button class="btn sm icon danger" data-a="del" type="button" aria-label="حذف کارمند">' + ic('trash') + '</button>') + '</div>';
+        (me || p.status !== 'active' ? '' : '<button class="btn sm" data-a="own" type="button">واگذاری مدیریت اصلی</button>') +
+        (me || p.is_owner ? '' : '<button class="btn sm icon danger" data-a="del" type="button" aria-label="حذف کارمند">' + ic('trash') + '</button>') + '</div>';
+      var own = row.querySelector('[data-a=own]');
+      if (own) own.onclick = async function () {
+        if (!(await S.confirmBox('مدیریت اصلی به «' + (c ? c.label || S.fullName(p) : S.fullName(p)) + '» واگذار شود؟ از این لحظه فقط او کارمندان و کدها را می‌بیند و شما یک کارمند عادی می‌شوید (بعد می‌توانید حذف شوید).', { okText: 'واگذار کن', danger: true, title: 'واگذاری مدیریت اصلی' }))) return;
+        var t = await sb.rpc('transfer_ownership', { p_to: p.id }); if (t.error) return S.toast(S.errMsg(t.error), 'error');
+        S.toast('مدیریت اصلی واگذار شد.', 'success'); E.me.is_owner = false; location.hash = '#/people'; location.reload();
+      };
       var eye = row.querySelector('[data-a=eye]');
       if (eye) eye.onclick = function () { shown = !shown; row.querySelector('.cv').textContent = shown ? c.code : '••••-••••-••••'; eye.innerHTML = ic(shown ? 'eye-off' : 'eye'); };
       var cp = row.querySelector('[data-a=copy]');

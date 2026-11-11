@@ -42,6 +42,8 @@
       [/file_forbidden|file_required/i, 'این فایل قابل ارسال نیست.'],
       [/bucket not found|storage.*not found/i, 'باکت خصوصی «chat» در Supabase > Storage ساخته نشده است (schema.sql را دوباره اجرا کنید).'],
       [/payload too large|exceeded the maximum/i, 'حجم فایل از حد مجاز (۵۰ مگابایت) بیشتر است.'],
+      [/owner_only/i, 'فقط «مدیر اصلی» می‌تواند این کار را انجام دهد.'],
+      [/owner_protected/i, 'مدیر اصلی را نمی‌شود حذف کرد؛ اول مدیریت را به کارمند دیگری بدهید.'],
       [/forbidden/i, 'اجازه‌ی این کار را ندارید.'],
       [/cannot_delete_self/i, 'حساب خودتان را نمی‌توانید حذف کنید.'],
       [/duplicate key|unique/i, 'این مورد قبلاً ثبت شده است.'],

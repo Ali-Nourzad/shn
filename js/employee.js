@@ -19,7 +19,7 @@
   /* ---------- مسیر ---------- */
   E.parse = function () {
     var h = location.hash.replace(/^#\/?/, ''), p = h.split('/');
-    if (p[0] === 'people') return { k: 'people', sub: p[1] === 'staff' ? 'staff' : 'users' };
+    if (p[0] === 'people') return { k: 'people', sub: p[1] === 'staff' && E.me && E.me.is_owner ? 'staff' : 'users' };
     if (p[0] === 'pages') return { k: 'pages', id: p[1] || null };
     if (p[0] === 'chat') return { k: 'chat', id: p[1] || null };
     return { k: 'home' };
@@ -95,10 +95,10 @@
 
   /* ---------- خانه ---------- */
   E.views.home = async function () {
-    var res = await Promise.all([sb.from('profiles').select('id,role,status,access_all'), E.loadPages(), sb.from('employee_codes').select('id')]);
+    var res = await Promise.all([sb.from('profiles').select('id,role,status,access_all'), E.loadPages()]);
     if (res[0].error) throw res[0].error;
     var ppl = res[0].data || [], users = ppl.filter(function (p) { return p.role === 'user'; });
-    var free = (res[2].data || []).length;
+    var free = ppl.filter(function (p) { return p.role === 'employee' && p.status === 'active'; }).length;
     var app = $('app');
     app.innerHTML =
       '<div class="page-head fade"><div><h1>خوش آمدید' + (E.me.first_name ? '، ' + S.esc(E.me.first_name) : '') + '</h1><p class="sub">همه‌چیز را از اینجا مدیریت کنید.</p></div></div>' +
@@ -106,7 +106,7 @@
         '<div class="stat"><b>' + S.toFa(users.length) + '</b><span>کاربر ثبت‌شده</span></div>' +
         '<div class="stat"><b>' + S.toFa(users.filter(function (u) { return u.status === 'blocked'; }).length) + '</b><span>کاربر مسدود</span></div>' +
         '<div class="stat"><b>' + S.toFa(E.sections().length) + '</b><span>صفحه‌ی کاربر</span></div>' +
-        '<div class="stat"><b>' + S.toFa(free) + '</b><span>کارمند (کد فعال)</span></div></div>' +
+        '<div class="stat"><b>' + S.toFa(free) + '</b><span>کارمند فعال</span></div></div>' +
       '<div class="cards">' +
         '<a class="tile fade" href="#/chat"><div class="tile-ic">' + ic('chat') + '</div><h3>پیام‌ها</h3><p>پیام‌های کاربران به پشتیبانی، گفتگو و گروه با همکاران، ارسال عکس، ویدیو، فایل و پیام صوتی.</p></a>' +
         '<a class="tile fade" href="#/people"><div class="tile-ic">' + ic('users') + '</div><h3>افراد</h3><p>افزودن، ویرایش و حذف کاربران؛ تعیین اینکه هر کاربر کدام صفحه‌ها را ببیند؛ مدیریت کارمندان.</p></a>' +
