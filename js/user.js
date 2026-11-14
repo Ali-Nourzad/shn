@@ -9,6 +9,14 @@
   var roots = function () { return items.filter(function (x) { return !x.parent_id; }).sort(function (a, b) { return a.sort - b.sort; }); };
   function chain(id) { var out = [], n = byId(id), g = 0; while (n && g++ < 20) { out.unshift(n); n = n.parent_id ? byId(n.parent_id) : null; } return out; }
 
+  /* هر بخش یک رنگ مخصوص خودش دارد (از روی شناسه) تا صفحه‌ها شبیه هم نباشند */
+  var HUES = [263, 12, 172, 38, 200, 330, 100, 285, 350, 218];
+  function hueOf(id) { var h = 0, s = String(id || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return HUES[h % HUES.length]; }
+  function hueStyle(h) { return '--h:' + h + ';--accent:hsl(' + h + ' 80% 66%);--soft:hsla(' + h + ',80%,66%,.16);--border-a:hsla(' + h + ',70%,60%,.45)'; }
+  function greet() { var h = new Date().getHours(); return h < 5 ? 'شب بخیر' : h < 12 ? 'صبح بخیر' : h < 16 ? 'ظهر بخیر' : h < 19 ? 'عصر بخیر' : 'شب بخیر'; }
+  function pathTitle(it) { return chain(it.id).slice(0, -1).map(function (n) { return n.title; }).join(' › '); }
+  var query = '';
+
   async function load() {
     var r = await sb.from('pages').select('*').order('sort', { ascending: true });
     if (r.error) throw r.error;
@@ -49,21 +57,41 @@
     }
     var list = cur ? kids(cur.id) : roots();
     var head = '';
+    var total = items.filter(function (x) { return x.parent_id; }).length;
     if (!cur) {
-      head = '<div class="page-head fade"><div><h1>سلام ' + S.esc(me.first_name || 'دوست عزیز') + '</h1><p class="sub">بخش موردنظر خود را انتخاب کنید.</p></div>' +
-        '<div class="head-actions"><a class="btn primary" href="#/support">' + ic('headset') + '<span>گفتگو با پشتیبانی</span></a></div></div>';
+      head = '<section class="uhero fade"><div><span class="eyebrow">' + greet() + '</span><h1>' + S.esc(me.first_name || 'دوست عزیز') + '</h1><p class="sub">بخش موردنظر خود را انتخاب کنید یا در همه‌ی محتوا جستجو کنید.</p></div>' +
+        '<div class="uhero-stats"><div><b>' + S.toFa(roots().length) + '</b><span>بخش</span></div><div><b>' + S.toFa(total) + '</b><span>مطلب</span></div></div></section>' +
+        '<div class="toolbar fade"><label class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="جستجو در همه‌ی بخش‌ها…" autocomplete="off" value="' + S.esc(query) + '"></label>' +
+        '<a class="btn primary" href="#/support">' + ic('headset') + '<span>گفتگو با پشتیبانی</span></a></div>';
     } else {
-      head = crumbsHtml(chain(cur.id)) + '<div class="page-head fade"><div><h1>' + S.esc(cur.title) + '</h1>' + (cur.body ? '<p class="sub">' + S.esc(cur.body) + '</p>' : '') + '</div>' +
+      var rt = chain(cur.id)[0], ch = kids(cur.id), nn = ch.filter(function (x) { return x.num !== null && x.num !== undefined; }).length;
+      var cimg = S.safeUrl(cur.image, true);
+      head = crumbsHtml(chain(cur.id)) + '<div class="page-head sect fade" style="' + hueStyle(hueOf(rt.id)) + '">' + (cimg ? '<img class="sect-img" alt="" src="' + S.esc(cimg) + '">' : '<div class="sect-ic">' + ic(cur.icon || 'folder') + '</div>') +
+        '<div style="flex:1;min-width:0"><h1>' + S.esc(cur.title) + '</h1>' + (cur.body ? '<p class="sub">' + S.esc(cur.body) + '</p>' : '') +
+        '<div class="chips"><span class="chip2">' + S.toFa(ch.length) + ' مورد</span>' + (nn ? '<span class="chip2">' + S.toFa(nn) + ' شماره‌دار</span>' : '') + '</div></div>' +
         '<div class="head-actions"><button class="btn ghost" id="upBtn" type="button">' + ic('back') + '<span>بازگشت</span></button></div></div>';
     }
     app.innerHTML = head + '<div id="list"></div>';
-    var box = $('list');
+    function renderList() {
+    var box = $('list'); box.innerHTML = ''; box.className = '';
+    if (!cur && query) {
+      var q = query.toLowerCase(), hits = items.filter(function (x) { return x.parent_id && ((x.title || '').toLowerCase().indexOf(q) >= 0 || (x.body || '').toLowerCase().indexOf(q) >= 0 || (x.num !== null && x.num !== undefined && String(x.num) === S.faDigits(query))); }).slice(0, 60);
+      if (!hits.length) { box.innerHTML = '<div class="empty fade">' + ic('search') + 'چیزی برای «' + S.esc(query) + '» پیدا نشد.</div>'; return; }
+      box.className = 'items';
+      hits.forEach(function (it) {
+        var el = document.createElement('button'); el.type = 'button'; el.className = 'item item-open fade'; el.setAttribute('style', hueStyle(hueOf(it.root_id)));
+        el.innerHTML = '<div class="item-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</div><div class="item-main"><h3>' + (it.num !== null && it.num !== undefined ? '<span class="num">' + S.toFa(it.num) + '</span>' : '') + S.esc(it.title) + '</h3><p>' + S.esc(pathTitle(it)) + ' · ' + S.esc(S.KIND[it.kind]) + '</p></div><span class="item-go">' + ic('forward') + '</span>';
+        el.onclick = function () { location.hash = '#/p/' + (it.kind === 'page' ? it.id : it.parent_id); };
+        box.appendChild(el);
+      });
+      return;
+    }
     if (!list.length) {
       box.innerHTML = '<div class="empty fade">' + ic(cur ? 'folder' : 'lock') + (cur ? 'هنوز محتوایی در این صفحه گذاشته نشده است.' : 'هنوز صفحه‌ای برای شما فعال نشده است.<br>پس از اینکه کارمند دسترسی بدهد اینجا نمایش داده می‌شود.') + '</div>';
     } else if (!cur) {
       box.className = 'cards';
       list.forEach(function (p) {
-        var t = document.createElement('button'); t.type = 'button'; t.className = 'tile fade';
+        var t = document.createElement('button'); t.type = 'button'; t.className = 'tile fade'; t.setAttribute('style', hueStyle(hueOf(p.id)));
         var pimg = S.safeUrl(p.image, true);
         t.innerHTML = (pimg ? '<img class="tile-img" alt="" loading="lazy" src="' + S.esc(pimg) + '">' : '<div class="tile-ic">' + ic(p.icon || 'folder') + '</div>') + '<h3>' + S.esc(p.title) + '</h3>' + (p.body ? '<p>' + S.esc(p.body) + '</p>' : '') +
           '<div class="meta"><span>' + S.toFa(kids(p.id).length) + ' مورد</span></div>';
@@ -71,10 +99,19 @@
         box.appendChild(t);
       });
     } else {
-      box.className = 'items';
+      var allNum = list.length > 5 && list.every(function (x) { return x.num !== null && x.num !== undefined; });
+      box.className = 'items' + (allNum ? ' compact' : '') + (list.filter(function (x) { return x.kind === 'card' || x.kind === 'page'; }).length >= 2 ? ' mosaic' : '');
+      box.setAttribute('style', hueStyle(hueOf(cur.root_id || cur.id)));
       list.forEach(function (it) { var el = S.renderItem(it, function (x) { location.hash = '#/p/' + x.id; }); el.classList.add('fade'); box.appendChild(el); });
     }
+    }
+    renderList();
     var up = $('upBtn'); if (up) up.onclick = goUp;
+    var qi = $('q');
+    if (qi) {
+      qi.oninput = function () { query = qi.value.trim(); renderList(); };
+      if (query) renderList();
+    }
     window.scrollTo(0, 0);
   }
   function goUp() { var c = route().id && byId(route().id); location.hash = c && c.parent_id ? '#/p/' + c.parent_id : '#/'; }
