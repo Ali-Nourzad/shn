@@ -285,3 +285,29 @@ img,audio,video{max-width:100%}
 .avatar{background-color:var(--soft);overflow:hidden}
 #whoAv{background-size:cover;background-position:center;overflow:hidden}
 .person.blocked .avatar{filter:grayscale(.85) opacity(.7)}
+
+
+/* شماره‌ی آیتم، تصویر صفحه، انتخابگر تصویر، درخت دسترسی */
+.num{display:inline-grid;place-items:center;min-width:30px;height:26px;padding:0 8px;margin-inline-end:8px;border-radius:9px;background:var(--soft);color:var(--accent);font-size:13px;font-weight:700;vertical-align:middle}
+.tile-img{width:100%;height:120px;object-fit:cover;border-radius:14px}
+.item-thumb{width:56px;height:56px;border-radius:14px;object-fit:cover;flex:none}
+.img-picker{display:grid;gap:10px}
+.img-prev{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.img-prev img{width:96px;height:64px;object-fit:cover;border-radius:12px;border:1px solid var(--border)}
+.img-prev .none{width:96px;height:64px;border-radius:12px;border:1px dashed var(--border);display:grid;place-items:center;color:var(--muted);font-size:12px}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;max-height:190px;overflow:auto;padding:2px}
+.presets button{padding:0;height:48px;border-radius:11px;border:2px solid transparent;overflow:hidden;background:var(--bg)}
+.presets button img{width:100%;height:100%;object-fit:cover;display:block}
+.presets button.on{border-color:var(--accent)}
+.acc-tree{display:grid;gap:4px;margin-top:10px}
+.acc-node{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--border);border-radius:11px;background:var(--bg)}
+.acc-node.off{opacity:.55}
+.acc-node.dis{opacity:.4}
+.acc-node input{width:18px;height:18px;accent-color:var(--accent);flex:none}
+.acc-node .i{color:var(--accent);flex:none}
+.acc-node .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.acc-node .tg{width:30px;height:30px;border-radius:9px;border:1px solid var(--border);background:transparent;color:var(--muted);display:grid;place-items:center;flex:none}
+.acc-node .tg .i{color:inherit;transition:.15s}
+.acc-node .tg.open .i{transform:rotate(180deg)}
+.acc-kids{margin-inline-start:18px;padding-inline-start:10px;border-inline-start:2px solid var(--border);display:grid;gap:4px}
+.acc-more{justify-self:start}

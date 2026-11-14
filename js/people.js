@@ -2,19 +2,21 @@
 (function () {
   'use strict';
   var E = window.E, S = E.S, $ = S.$, sb = E.sb;
-  var ST = { people: [], access: {}, q: '', f: 'all' };
+  var ST = { people: [], access: {}, deny: {}, q: '', f: 'all' };
 
   async function load() {
-    var r = await Promise.all([sb.from('profiles').select('*').order('created_at', { ascending: false }), sb.from('page_access').select('user_id,page_id'), E.loadPages()]);
-    if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
+    var r = await Promise.all([sb.from('profiles').select('*').order('created_at', { ascending: false }), sb.from('page_access').select('user_id,page_id'), E.loadPages(), sb.from('page_deny').select('user_id,page_id')]);
+    if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error; if (r[3].error) throw r[3].error;
     ST.people = r[0].data || []; ST.access = {};
     (r[1].data || []).forEach(function (a) { (ST.access[a.user_id] = ST.access[a.user_id] || []).push(a.page_id); });
+    ST.deny = {}; (r[3].data || []).forEach(function (a) { (ST.deny[a.user_id] = ST.deny[a.user_id] || []).push(a.page_id); });
   }
   function accessInfo(p) {
     var total = E.sections().length;
-    if (p.access_all) return { txt: 'همه‌ی صفحه‌ها', cls: 'ok' };
+    var hid = (ST.deny[p.id] || []).filter(function (id) { return E.byId(id); }).length, hs = hid ? ' · ' + S.toFa(hid) + ' مورد مخفی' : '';
+    if (p.access_all) return { txt: 'همه‌ی صفحه‌ها' + hs, cls: 'ok' };
     var n = (ST.access[p.id] || []).filter(function (id) { return E.byId(id); }).length;
-    return { txt: n ? S.toFa(n) + ' از ' + S.toFa(total) + ' صفحه' : 'بدون دسترسی', cls: n ? 'acc' : 'bad' };
+    return { txt: (n ? S.toFa(n) + ' از ' + S.toFa(total) + ' صفحه' : 'بدون دسترسی') + hs, cls: n ? 'acc' : 'bad' };
   }
 
   /* مشترک: ذخیره از راه RPC */
@@ -26,7 +28,8 @@
       p_id: p.id, p_first: o.first_name !== undefined ? o.first_name : p.first_name, p_last: o.last_name !== undefined ? o.last_name : p.last_name,
       p_phone: o.phone !== undefined ? o.phone : p.phone, p_email: o.email !== undefined ? o.email : p.email,
       p_role: o.role || p.role, p_status: o.status || p.status, p_access_all: acc, p_pages: pages,
-      p_password: o.password || null, p_confirm: !!o.confirm
+      p_password: o.password || null, p_confirm: !!o.confirm,
+      p_deny: o.deny !== undefined ? o.deny : (ST.deny[p.id] || [])
     });
   }
 
@@ -114,6 +117,7 @@
   function personModal(p, tab) {
     var isNew = !p, sections = E.sections();
     var chosen = p ? (ST.access[p.id] || []).slice() : [], accAll = p ? p.access_all : true;
+    var denied = p ? (ST.deny[p.id] || []).slice() : [], openSet = {}, lim = {};
     var w = document.createElement('div');
     w.innerHTML =
       '<div class="seg"><button type="button" data-t="info" class="on">مشخصات</button><button type="button" data-t="access">دسترسی به صفحه‌ها</button></div>' +
@@ -126,30 +130,61 @@
         '<div class="field"><label>وضعیت حساب</label><select id="ms"><option value="active">فعال</option><option value="blocked">مسدود (اجازه‌ی ورود ندارد)</option></select></div>' +
       '</div>' +
       '<div id="paneAccess" hidden>' +
-        '<label class="check" id="rAll"><input type="radio" name="am" value="all"><span><b>همه‌ی صفحه‌ها</b><br><span class="muted" style="font-size:12px">هر صفحه‌ای که بعداً ساخته شود هم دیده می‌شود.</span></span></label>' +
+        '<label class="check" id="rAll"><input type="radio" name="am" value="all"><span><b>همه‌ی صفحه‌ها</b><br><span class="muted" style="font-size:12px">هر صفحه‌ای که بعداً ساخته شود هم دیده می‌شود (مگر آنچه پایین مخفی کنید).</span></span></label>' +
         '<label class="check" id="rSel"><input type="radio" name="am" value="sel"><span><b>فقط صفحه‌های انتخاب‌شده</b><br><span class="muted" style="font-size:12px">کاربر فقط همین‌ها را می‌بیند.</span></span></label>' +
         '<div id="pg" style="margin-top:12px"></div></div><div class="msg" id="mmsg" aria-live="polite"></div>';
     var $$ = function (s) { return w.querySelector(s); };
     if (p) { $$('#mf').value = p.first_name || ''; $$('#ml').value = p.last_name || ''; $$('#mp').value = p.phone || ''; $$('#me').value = p.email || ''; $$('#ms').value = p.status; }
     if (p && p.id === E.me.id) $$('#ms').disabled = true;
 
+    /* درخت دسترسی: هر صفحه و هر آیتم یک تیک دارد؛ برداشتن تیک یعنی کاربر آن را نمی‌بیند */
+    var isDen = function (id) { return denied.indexOf(id) >= 0; };
+    function rootOn(r) { return (accAll || chosen.indexOf(r.id) >= 0) && !isDen(r.id); }
+    function setOn(n, on) {
+      if (on) {
+        var path = []; for (var x = n; x; x = x.parent_id ? E.byId(x.parent_id) : null) path.push(x);
+        for (var q = path.length - 1; q >= 0; q--) {
+          var a = path[q], wasOff = isDen(a.id) || (!a.parent_id && !accAll && chosen.indexOf(a.id) < 0);
+          var i = denied.indexOf(a.id); if (i >= 0) denied.splice(i, 1);
+          if (!a.parent_id && !accAll && chosen.indexOf(a.id) < 0) chosen.push(a.id);
+          /* وقتی صفحه‌ای که بسته بود فقط برای یک آیتم باز می‌شود، بقیه‌ی آیتم‌هایش مخفی می‌مانند */
+          if (wasOff && q > 0) E.kids(a.id).forEach(function (c) { if (c.id !== path[q - 1].id && denied.indexOf(c.id) < 0) denied.push(c.id); });
+        }
+      } else if (!n.parent_id && !accAll) {
+        var j = chosen.indexOf(n.id); if (j >= 0) chosen.splice(j, 1);
+        var k = denied.indexOf(n.id); if (k >= 0) denied.splice(k, 1);
+      } else if (!isDen(n.id)) denied.push(n.id);
+    }
+    function nodeEl(n, parentOn) {
+      var on = parentOn && (n.parent_id ? true : (accAll || chosen.indexOf(n.id) >= 0)) && !isDen(n.id);
+      var wrap = document.createElement('div'), kids = E.kids(n.id), row = document.createElement('div');
+      row.className = 'acc-node' + (on ? '' : ' off');
+      var num = n.num !== null && n.num !== undefined ? '<span class="num">' + S.toFa(n.num) + '</span>' : '';
+      row.innerHTML = '<input type="checkbox"' + (on ? ' checked' : '') + ' aria-label="دسترسی">' + ic(n.kind === 'page' ? (n.icon || 'folder') : S.KIND_ICON[n.kind]) + '<span class="t">' + num + S.esc(n.title || S.KIND[n.kind]) + '</span>' +
+        (kids.length ? '<span class="muted" style="font-size:12px">' + S.toFa(kids.length) + '</span><button type="button" class="tg' + (openSet[n.id] ? ' open' : '') + '" aria-label="باز و بسته">' + ic('chevron') + '</button>' : '');
+      row.querySelector('input').onchange = function () { setOn(n, this.checked); drawPages(); };
+      var tg = row.querySelector('.tg'); if (tg) tg.onclick = function () { openSet[n.id] = !openSet[n.id]; drawPages(); };
+      wrap.appendChild(row);
+      if (openSet[n.id] && kids.length) {
+        var box = document.createElement('div'), L = lim[n.id] || 40; box.className = 'acc-kids';
+        kids.slice(0, L).forEach(function (c) { box.appendChild(nodeEl(c, on)); });
+        if (kids.length > L) { var mb = document.createElement('button'); mb.type = 'button'; mb.className = 'btn sm acc-more'; mb.textContent = 'نمایش ' + S.toFa(Math.min(40, kids.length - L)) + ' مورد دیگر'; mb.onclick = function () { lim[n.id] = L + 40; drawPages(); }; box.appendChild(mb); }
+        wrap.appendChild(box);
+      }
+      return wrap;
+    }
     function drawPages() {
       var pg = $$('#pg'); $$('#rAll').classList.toggle('sel', accAll); $$('#rSel').classList.toggle('sel', !accAll);
       $$('#rAll input').checked = accAll; $$('#rSel input').checked = !accAll;
-      if (accAll) { pg.innerHTML = ''; return; }
       if (!sections.length) { pg.innerHTML = '<div class="empty" style="padding:22px">هنوز صفحه‌ای نساخته‌اید.<br><a href="#/pages" class="btn sm" style="margin-top:10px" id="goPages">ساخت صفحه</a></div>'; var g = pg.querySelector('#goPages'); if (g) g.onclick = function () { mm.close(); }; return; }
-      pg.innerHTML = '<div style="display:flex;gap:8px;margin-bottom:10px"><button type="button" class="btn sm" id="selAll">انتخاب همه</button><button type="button" class="btn sm ghost" id="selNone">هیچ‌کدام</button><span class="muted" style="margin-inline-start:auto;align-self:center;font-size:12px">' + S.toFa(chosen.length) + ' از ' + S.toFa(sections.length) + '</span></div>';
-      sections.forEach(function (s) {
-        var l = document.createElement('label'), on = chosen.indexOf(s.id) >= 0;
-        l.className = 'check' + (on ? ' sel' : '');
-        l.innerHTML = '<input type="checkbox"' + (on ? ' checked' : '') + '>' + ic(s.icon || 'folder') + '<span>' + S.esc(s.title) + '</span>';
-        l.querySelector('input').onchange = function () {
-          var i = chosen.indexOf(s.id); if (this.checked && i < 0) chosen.push(s.id); if (!this.checked && i >= 0) chosen.splice(i, 1); drawPages();
-        };
-        pg.appendChild(l);
-      });
-      pg.querySelector('#selAll').onclick = function () { chosen = sections.map(function (s) { return s.id; }); drawPages(); };
-      pg.querySelector('#selNone').onclick = function () { chosen = []; drawPages(); };
+      var hid = denied.filter(function (id) { return E.byId(id); }).length;
+      pg.innerHTML = '<div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap;align-items:center">' + (accAll ? '' : '<button type="button" class="btn sm" id="selAll">انتخاب همه‌ی صفحه‌ها</button><button type="button" class="btn sm ghost" id="selNone">هیچ‌کدام</button>') +
+        '<button type="button" class="btn sm ghost" id="clrDeny"' + (hid ? '' : ' disabled') + '>نمایش همه‌ی مخفی‌ها</button><span class="muted" style="margin-inline-start:auto;font-size:12px">' + (accAll ? '' : S.toFa(chosen.length) + ' از ' + S.toFa(sections.length) + ' صفحه · ') + S.toFa(hid) + ' مورد مخفی</span></div>' +
+        '<div class="hint">با تیک هر صفحه یا آیتم تعیین کنید کاربر آن را ببیند؛ با فلش، محتوای داخل هر صفحه باز می‌شود تا آیتم‌های داخلش را جدا مخفی کنید. آیتم‌های تازه‌ای که بعداً ساخته شوند برای کاربر دیده می‌شوند، مگر صفحه‌ی بالاییشان مخفی باشد.</div><div class="acc-tree" id="tree"></div>';
+      var tree = pg.querySelector('#tree'); sections.forEach(function (r) { tree.appendChild(nodeEl(r, true)); });
+      var sa = pg.querySelector('#selAll'); if (sa) sa.onclick = function () { chosen = sections.map(function (x) { return x.id; }); drawPages(); };
+      var sn = pg.querySelector('#selNone'); if (sn) sn.onclick = function () { chosen = []; drawPages(); };
+      pg.querySelector('#clrDeny').onclick = function () { denied = []; drawPages(); };
     }
     $$('#rAll input').onchange = function () { accAll = true; drawPages(); };
     $$('#rSel input').onchange = function () { accAll = false; drawPages(); };
@@ -187,7 +222,7 @@
           id = r.data.user.id;
         }
         var base = p || { id: id, role: 'user' };
-        var res = await saveRpc(base, { first_name: first, last_name: last, phone: phone, email: email, status: $$('#ms').value, access_all: accAll, pages: chosen, password: pw, confirm: isNew });
+        var res = await saveRpc(base, { first_name: first, last_name: last, phone: phone, email: email, status: $$('#ms').value, access_all: accAll, pages: chosen, deny: denied.filter(function (id) { return E.byId(id); }), password: pw, confirm: isNew });
         if (res.error) throw res.error;
         S.toast(isNew ? 'کاربر ساخته شد.' : 'تغییرات ذخیره شد.', 'success'); m.close(); refresh();
       } catch (e) { m.setBusy(false); err(S.errMsg(e)); }

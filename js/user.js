@@ -5,7 +5,7 @@
   var me = null, items = [], loaded = false;
 
   var byId = function (id) { return items.find(function (x) { return x.id === id; }); };
-  var kids = function (id) { return items.filter(function (x) { return x.parent_id === id; }).sort(function (a, b) { return a.sort - b.sort; }); };
+  var kids = function (id) { return items.filter(function (x) { return x.parent_id === id; }).sort(S.cmpPages); };
   var roots = function () { return items.filter(function (x) { return !x.parent_id; }).sort(function (a, b) { return a.sort - b.sort; }); };
   function chain(id) { var out = [], n = byId(id), g = 0; while (n && g++ < 20) { out.unshift(n); n = n.parent_id ? byId(n.parent_id) : null; } return out; }
 
@@ -64,7 +64,8 @@
       box.className = 'cards';
       list.forEach(function (p) {
         var t = document.createElement('button'); t.type = 'button'; t.className = 'tile fade';
-        t.innerHTML = '<div class="tile-ic">' + ic(p.icon || 'folder') + '</div><h3>' + S.esc(p.title) + '</h3>' + (p.body ? '<p>' + S.esc(p.body) + '</p>' : '') +
+        var pimg = S.safeUrl(p.image, true);
+        t.innerHTML = (pimg ? '<img class="tile-img" alt="" loading="lazy" src="' + S.esc(pimg) + '">' : '<div class="tile-ic">' + ic(p.icon || 'folder') + '</div>') + '<h3>' + S.esc(p.title) + '</h3>' + (p.body ? '<p>' + S.esc(p.body) + '</p>' : '') +
           '<div class="meta"><span>' + S.toFa(kids(p.id).length) + ' مورد</span></div>';
         t.onclick = function () { location.hash = '#/p/' + p.id; };
         box.appendChild(t);

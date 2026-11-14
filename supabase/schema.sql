@@ -58,6 +58,9 @@ create table if not exists public.pages (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- شماره‌ی اختیاری آیتم (مثلاً «جک ۲۴»)؛ در هر صفحه یکتا و مرتب‌شده بر اساس شماره
+alter table public.pages add column if not exists num integer;
+create unique index if not exists pages_parent_num_uq on public.pages(parent_id, num) where num is not null;
 create index if not exists pages_parent_idx on public.pages(parent_id);
 create index if not exists pages_root_idx   on public.pages(root_id);
 
@@ -82,6 +85,13 @@ create trigger pages_set_root_trg before insert or update on public.pages
 -- اگر profiles.access_all = true باشد کاربر همه‌ی بخش‌ها را می‌بیند؛
 -- در غیر این صورت فقط بخش‌هایی که در این جدول برایش ثبت شده.
 create table if not exists public.page_access (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  page_id uuid not null references public.pages(id)    on delete cascade,
+  primary key (user_id, page_id)
+);
+
+-- مخفی کردن ریزِ آیتم‌ها از یک کاربر: اگر یک صفحه/آیتم اینجا ثبت شود، خودش و همه‌ی زیرمجموعه‌اش دیده نمی‌شود
+create table if not exists public.page_deny (
   user_id uuid not null references public.profiles(id) on delete cascade,
   page_id uuid not null references public.pages(id)    on delete cascade,
   primary key (user_id, page_id)
@@ -124,6 +134,25 @@ language sql stable security definer set search_path = public as $$
       and ( p.role = 'employee' or p.access_all
             or exists (select 1 from public.page_access a
                        where a.user_id = p.id and a.page_id = rid) )
+  );
+$$;
+
+-- آیا کاربر فعلی این صفحه/آیتم را می‌بیند؟ (دسترسی به بخش + نبودن در فهرست مخفی‌ها برای خودش و پدرانش)
+create or replace function public.can_view_page(pid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.status = 'active'
+      and ( p.role = 'employee'
+        or ( ( p.access_all
+               or exists (select 1 from public.page_access a
+                          where a.user_id = p.id and a.page_id = (select root_id from public.pages where id = pid)) )
+             and not exists (
+               with recursive up(id, parent_id) as (
+                 select g.id, g.parent_id from public.pages g where g.id = pid
+                 union all
+                 select g.id, g.parent_id from public.pages g join up on g.id = up.parent_id)
+               select 1 from up join public.page_deny d on d.page_id = up.id and d.user_id = p.id) ) )
   );
 $$;
 
@@ -171,6 +200,7 @@ end $$;
 alter table public.profiles       enable row level security;
 alter table public.pages          enable row level security;
 alter table public.page_access    enable row level security;
+alter table public.page_deny      enable row level security;
 alter table public.employee_codes enable row level security;
 
 drop policy if exists profiles_select on public.profiles;
@@ -178,7 +208,10 @@ create policy profiles_select on public.profiles for select
   using (id = auth.uid() or public.is_employee());
 
 drop policy if exists pages_select on public.pages;
-create policy pages_select on public.pages for select using (public.can_view_root(root_id));
+create policy pages_select on public.pages for select using (public.can_view_page(id));
+drop policy if exists deny_select on public.page_deny;
+create policy deny_select on public.page_deny for select
+  using (user_id = auth.uid() or public.is_employee());
 drop policy if exists pages_write on public.pages;
 create policy pages_write on public.pages for all
   using (public.is_employee()) with check (public.is_employee());
@@ -194,13 +227,16 @@ create policy codes_all on public.employee_codes for all
 -- تغییر پروفایل و دسترسی فقط از راه توابع زیر (نه مستقیم از مرورگر)
 revoke insert, update, delete on public.profiles    from anon, authenticated;
 revoke insert, update, delete on public.page_access from anon, authenticated;
+revoke insert, update, delete on public.page_deny   from anon, authenticated;
 
 -- ---------- ۸) توابع مدیریتی ----------
 -- ویرایش مشخصات و دسترسی توسط کارمند
+drop function if exists public.admin_save_person(uuid,text,text,text,text,text,text,boolean,uuid[],text,boolean);
 create or replace function public.admin_save_person(
   p_id uuid, p_first text, p_last text, p_phone text, p_email text,
   p_role text, p_status text, p_access_all boolean, p_pages uuid[],
-  p_password text default null, p_confirm boolean default false
+  p_password text default null, p_confirm boolean default false,
+  p_deny uuid[] default null
 ) returns void
 language plpgsql security definer set search_path = public, auth, extensions as $$
 declare me uuid := auth.uid();
@@ -244,6 +280,13 @@ begin
     insert into public.page_access (user_id, page_id)
       select p_id, pg.id from public.pages pg
       where pg.id = any(p_pages) and pg.parent_id is null
+    on conflict do nothing;
+  end if;
+
+  delete from public.page_deny where user_id = p_id;
+  if p_deny is not null and p_role = 'user' then
+    insert into public.page_deny (user_id, page_id)
+      select p_id, pg.id from public.pages pg where pg.id = any(p_deny)
     on conflict do nothing;
   end if;
 end $$;
@@ -346,10 +389,10 @@ language sql security definer set search_path = public as $$
 $$;
 
 grant execute on function public.is_employee(), public.can_view_root(uuid),
-  public.admin_save_person(uuid,text,text,text,text,text,text,boolean,uuid[],text,boolean),
+  public.admin_save_person(uuid,text,text,text,text,text,text,boolean,uuid[],text,boolean,uuid[]), public.can_view_page(uuid),
   public.admin_delete_person(uuid), public.admin_create_employee(text,text), public.is_owner(), public.transfer_ownership(uuid), public.touch_login(),
   public.update_my_profile(text,text,text) to authenticated;
-grant select on public.profiles, public.pages, public.page_access to authenticated;
+grant select on public.profiles, public.pages, public.page_access, public.page_deny to authenticated;
 grant select, insert, update, delete on public.pages to authenticated;
 grant select, delete on public.employee_codes to authenticated;
 

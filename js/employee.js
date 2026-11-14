@@ -11,7 +11,7 @@
     E.pages = r.data || []; return E.pages;
   };
   E.byId = function (id) { return E.pages.find(function (x) { return x.id === id; }); };
-  E.kids = function (id) { return E.pages.filter(function (x) { return (x.parent_id || null) === (id || null); }).sort(function (a, b) { return a.sort - b.sort; }); };
+  E.kids = function (id) { return E.pages.filter(function (x) { return (x.parent_id || null) === (id || null); }).sort(S.cmpPages); };
   E.chain = function (id) { var o = [], n = E.byId(id), g = 0; while (n && g++ < 20) { o.unshift(n); n = n.parent_id ? E.byId(n.parent_id) : null; } return o; };
   E.sections = function () { return E.kids(null); };
   E.busy = function (btn, on) { if (btn) btn.disabled = !!on; };

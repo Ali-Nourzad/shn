@@ -309,15 +309,25 @@
     if (allowData && /^data:(image\/(png|jpe?g|gif|webp)|audio\/[a-z0-9.+-]+)[;,]/i.test(u)) return u;
     return '';
   }
+  /* ترتیب: آیتم‌های بدون شماره به ترتیب چیدمان، بعد شماره‌دارها بر اساس شماره */
+  function cmpPages(a, b) {
+    var an = a.num !== null && a.num !== undefined, bn = b.num !== null && b.num !== undefined;
+    if (an && bn) return a.num - b.num;
+    if (an !== bn) return an ? 1 : -1;
+    return a.sort - b.sort;
+  }
   var KIND = { page: 'صفحه', card: 'کارت', writing: 'نوشته', link: 'دکمه‌ی لینک', dropdown: 'کشویی', audio: 'صوت' };
   var KIND_ICON = { page: 'folder', card: 'card', writing: 'text', link: 'link', dropdown: 'list', audio: 'mic' };
   function renderItem(it, onOpen) {
     var el = document.createElement('article');
     el.className = 'item item-' + it.kind;
-    var t = esc(it.title), b = esc(it.body).replace(/\n/g, '<br>');
+    var numB = it.num !== null && it.num !== undefined ? '<span class="num">' + toFa(it.num) + '</span>' : '';
+    var t = numB + esc(it.title), b = esc(it.body).replace(/\n/g, '<br>');
+    var pic = safeUrl(it.image, true);
     if (it.kind === 'page') {
       el.className += ' item-open'; el.tabIndex = 0; el.setAttribute('role', 'button');
-      el.innerHTML = '<div class="item-ic">' + ic(it.icon || 'folder') + '</div><div class="item-main"><h3>' + t + '</h3>' + (b ? '<p>' + b + '</p>' : '') + '</div><span class="item-go">' + ic('forward') + '</span>';
+      el.innerHTML = (pic ? '<img class="item-thumb" alt="" loading="lazy" src="' + esc(pic) + '">' : '<div class="item-ic">' + ic(it.icon || 'folder') + '</div>') + '<div class="item-main"><h3>' + t + '</h3>' + (b ? '<p>' + b + '</p>' : '') + '</div><span class="item-go">' + ic('forward') + '</span>';
+      var th = el.querySelector('img.item-thumb'); if (th) th.onerror = function () { var d = document.createElement('div'); d.className = 'item-ic'; d.innerHTML = ic(it.icon || 'folder'); th.replaceWith(d); };
       var go = function () { onOpen && onOpen(it); };
       el.onclick = go; el.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
     } else if (it.kind === 'card') {
@@ -345,7 +355,7 @@
     sb: sb, URL: SUPABASE_URL, KEY: SUPABASE_KEY, connectError: connectError, $: $, esc: esc, toFa: toFa, faDigits: faDigits, errMsg: errMsg, fmtDate: fmtDate,
     toast: toast, modal: modal, confirmBox: confirmBox, paletteNode: paletteNode, supportModal: supportModal, mountMenu: mountMenu,
     getSession: getSession, getProfile: getProfile, requireRole: requireRole, signOut: signOut, initials: initials, fullName: fullName, avatarUri: avatarUri, avatarStyle: avatarStyle,
-    employeeCreds: employeeCreds, sha256hex: sha256hex, renderItem: renderItem, safeUrl: safeUrl, KIND: KIND, KIND_ICON: KIND_ICON, SUPPORT: SUPPORT, fatal: fatal
+    employeeCreds: employeeCreds, sha256hex: sha256hex, renderItem: renderItem, cmpPages: cmpPages, safeUrl: safeUrl, KIND: KIND, KIND_ICON: KIND_ICON, SUPPORT: SUPPORT, fatal: fatal
   };
   document.addEventListener('DOMContentLoaded', function () { window.icInit && icInit(); });
 })();

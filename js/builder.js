@@ -2,7 +2,79 @@
 (function () {
   'use strict';
   var E = window.E, S = E.S, $ = S.$, sb = E.sb;
-  var PICK = ['folder', 'book', 'file', 'star', 'home', 'grid', 'mic', 'image', 'shield', 'key', 'link', 'users', 'card', 'list', 'info', 'clock'];
+  var PICK = ['folder', 'book', 'file', 'star', 'home', 'grid', 'mic', 'image', 'shield', 'key', 'link', 'users', 'card', 'list', 'info', 'clock',
+    'heart', 'camera', 'music', 'game', 'gift', 'bulb', 'smile', 'cloud', 'sun', 'moon', 'leaf', 'flag', 'bell', 'cart', 'coffee', 'map',
+    'globe', 'award', 'calendar', 'tag', 'bookmark', 'film', 'code', 'tool', 'puzzle', 'rocket', 'flame', 'paw', 'pen', 'headset', 'chat', 'text'];
+
+  /* ---------- تصویر: آماده، بارگذاری، یا لینک ---------- */
+  var PALS = [['#f6d365', '#fda085'], ['#a1c4fd', '#c2e9fb'], ['#84fab0', '#8fd3f4'], ['#fbc2eb', '#a6c1ee'], ['#ffecd2', '#fcb69f'], ['#c3cfe2', '#e0c3fc'], ['#fddb92', '#d1fdff'], ['#9be15d', '#00e3ae'],
+    ['#ff9a9e', '#fecfef'], ['#cfd9df', '#e2ebf0'], ['#f093fb', '#f5576c'], ['#43e97b', '#38f9d7'], ['#fa709a', '#fee140'], ['#30cfd0', '#667eea'], ['#d4fc79', '#96e6a1'], ['#2c3e50', '#4ca1af']];
+  var SHAPES = 6;
+  function presetSvg(i) {
+    var p = PALS[i % PALS.length], k = Math.floor(i / PALS.length) % SHAPES, d = '';
+    var w = 'fill="#fff" fill-opacity=".28"', w2 = 'fill="#fff" fill-opacity=".18"';
+    if (k === 0) d = '<circle cx="80" cy="60" r="70" ' + w + '/><circle cx="310" cy="190" r="90" ' + w2 + '/>';
+    else if (k === 1) d = '<path d="M0 150Q100 90 200 150T400 130V240H0z" ' + w + '/><path d="M0 190Q100 140 200 190T400 180V240H0z" ' + w2 + '/>';
+    else if (k === 2) d = '<path d="M0 240L130 70l110 170z" ' + w + '/><path d="M150 240L280 40l120 200z" ' + w2 + '/>';
+    else if (k === 3) d = '<rect x="-20" y="30" width="460" height="22" transform="rotate(-18 200 120)" ' + w + '/><rect x="-20" y="90" width="460" height="40" transform="rotate(-18 200 120)" ' + w2 + '/><rect x="-20" y="170" width="460" height="22" transform="rotate(-18 200 120)" ' + w + '/>';
+    else if (k === 4) { for (var y = 0; y < 5; y++) for (var x = 0; x < 8; x++) d += '<circle cx="' + (30 + x * 48) + '" cy="' + (28 + y * 46) + '" r="7" ' + (((x + y) % 2) ? w : w2) + '/>'; }
+    else d = '<rect x="60" y="40" width="130" height="130" rx="34" transform="rotate(14 125 105)" ' + w + '/><circle cx="290" cy="130" r="62" ' + w2 + '/>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + p[0] + '"/><stop offset="1" stop-color="' + p[1] + '"/></linearGradient></defs><rect width="400" height="240" fill="url(#g)"/>' + d + '</svg>');
+  }
+  var PRESET_COUNT = PALS.length * 3;
+  var MAX_IMG = 420 * 1024;
+  function rasterize(src, maxSide) {
+    return new Promise(function (res, rej) {
+      var im = new Image();
+      im.onload = function () {
+        var w = im.naturalWidth || 400, h = im.naturalHeight || 240, k = Math.min(1, maxSide / Math.max(w, h));
+        var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+        var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+        var q = 0.85, out = c.toDataURL('image/jpeg', q);
+        while (out.length * 0.75 > MAX_IMG && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+        if (out.length * 0.75 > MAX_IMG) return rej(new Error('big'));
+        res(out);
+      };
+      im.onerror = function () { rej(new Error('bad')); };
+      im.src = src;
+    });
+  }
+  function imagePicker(initial, label) {
+    var val = initial || '', node = document.createElement('div'); node.className = 'field';
+    node.innerHTML = '<label>' + label + ' <span class="muted">(اختیاری)</span></label><div class="img-picker"><div class="img-prev" data-r="prev"></div>' +
+      '<div class="presets" data-r="pre" hidden></div>' +
+      '<input data-r="url" type="url" dir="ltr" placeholder="یا نشانی تصویر را بچسبانید: https://..."><div class="muted" data-r="st" style="font-size:12px"></div></div>';
+    var $$ = function (r) { return node.querySelector('[data-r=' + r + ']'); }, prev = $$('prev'), pre = $$('pre'), url = $$('url'), st = $$('st');
+    var fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.hidden = true;
+    function draw() {
+      var u = S.safeUrl(val, true);
+      prev.innerHTML = (u ? '<img alt="" src="' + S.esc(u) + '">' : '<div class="none">بدون تصویر</div>') +
+        '<button type="button" class="btn sm" data-b="up">' + ic('image') + '<span>بارگذاری عکس</span></button>' +
+        '<button type="button" class="btn sm" data-b="pre">' + ic('grid') + '<span>تصاویر آماده</span></button>' + (val ? '<button type="button" class="btn sm ghost danger" data-b="clr">' + ic('trash') + '<span>حذف تصویر</span></button>' : '');
+      prev.querySelector('[data-b=up]').onclick = function () { fi.click(); };
+      prev.querySelector('[data-b=pre]').onclick = function () { pre.hidden = !pre.hidden; if (!pre.hidden && !pre.children.length) fillPresets(); };
+      var c = prev.querySelector('[data-b=clr]'); if (c) c.onclick = function () { val = ''; url.value = ''; st.textContent = ''; draw(); };
+      url.value = /^https?:/i.test(val) ? val : '';
+    }
+    function fillPresets() {
+      for (var i = 0; i < PRESET_COUNT; i++) (function (i) {
+        var b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<img alt="" src="' + presetSvg(i) + '">'; b.setAttribute('aria-label', 'تصویر آماده ' + (i + 1));
+        b.onclick = async function () { st.textContent = 'در حال آماده‌سازی…'; try { val = await rasterize(presetSvg(i), 640); st.textContent = ''; pre.hidden = true; draw(); } catch (e) { st.textContent = 'خطا در انتخاب تصویر.'; } };
+        pre.appendChild(b);
+      })(i);
+    }
+    fi.onchange = async function () {
+      var f = fi.files[0]; if (!f) return;
+      if (!/^image\//.test(f.type)) { st.textContent = 'فقط فایل تصویری انتخاب کنید.'; return; }
+      st.textContent = 'در حال آماده‌سازی…';
+      var fr = new FileReader();
+      fr.onload = async function () { try { val = await rasterize(fr.result, 900); st.textContent = 'تصویر آماده است.'; draw(); } catch (e) { st.textContent = e.message === 'big' ? 'حجم تصویر بعد از کوچک‌سازی هم زیاد است؛ عکس دیگری انتخاب کنید.' : 'این تصویر خوانده نشد.'; } };
+      fr.readAsDataURL(f); fi.value = '';
+    };
+    url.oninput = function () { var v = url.value.trim(); if (!v) { if (/^https?:/i.test(val)) { val = ''; draw(); } return; } val = v; var u = S.safeUrl(v); st.textContent = u ? '' : 'نشانی باید با http یا https شروع شود.'; if (u) { var im = prev.querySelector('img'); if (im) im.src = u; else { var n = prev.querySelector('.none'); if (n) n.outerHTML = '<img alt="" src="' + S.esc(u) + '">'; } } };
+    node.appendChild(fi); draw();
+    return { node: node, get: function () { return val; }, valid: function () { return !val || !!S.safeUrl(val, true); } };
+  }
   var TYPES = [
     ['page', 'صفحه‌ی جدید', 'یک صفحه‌ی داخلی که می‌شود داخلش هم محتوا گذاشت'],
     ['card', 'کارت', 'عنوان، توضیح و تصویر'],
@@ -24,7 +96,7 @@
       '<div class="page-head fade"><div><h1>' + (cur ? S.esc(cur.title) : 'صفحه‌های کاربر') + '</h1><p class="sub">' +
       (cur ? (cur.body ? S.esc(cur.body) : 'محتوای این صفحه را اینجا بسازید.') : 'هر صفحه یک «بخش» در پنل کاربر است؛ در بخش «افراد» تعیین می‌کنید هر کاربر کدام‌ها را ببیند.') + '</p></div>' +
       '<div class="head-actions">' + (cur ? '<button class="btn ghost" id="upB" type="button">' + ic('back') + '<span>بازگشت</span></button><button class="btn" id="editCur" type="button">' + ic('edit') + '<span>ویرایش این صفحه</span></button>' : '') +
-      '<button class="btn primary" id="addB" type="button">' + ic('plus') + '<span>' + (cur ? 'افزودن محتوا' : 'صفحه‌ی جدید') + '</span></button></div></div>' +
+      '<button class="btn" id="nextB" type="button" hidden></button><button class="btn primary" id="addB" type="button">' + ic('plus') + '<span>' + (cur ? 'افزودن محتوا' : 'صفحه‌ی جدید') + '</span></button></div></div>' +
       '<div id="blist"></div>';
     var box = $('blist');
     if (cur) {
@@ -32,6 +104,12 @@
       $('editCur').onclick = function () { editor(cur.kind, cur, cur.parent_id); };
     }
     $('addB').onclick = function () { if (!cur) editor('page', null, null); else typePicker(cur.id); };
+    var numbered = list.filter(function (x) { return x.num !== null && x.num !== undefined; });
+    if (cur && numbered.length) {
+      var last = numbered[numbered.length - 1], nb = $('nextB'); nb.hidden = false;
+      nb.innerHTML = ic('plus') + '<span>افزودن شماره‌ی ' + S.toFa(last.num + 1) + '</span>';
+      nb.onclick = function () { editor(last.kind, null, cur.id, { num: last.num + 1 }); };
+    }
 
     if (!list.length) {
       box.innerHTML = '<div class="empty fade">' + ic(cur ? 'plus' : 'grid') + (cur ? 'این صفحه هنوز خالی است. با «افزودن محتوا» شروع کنید.' : 'هنوز صفحه‌ای نساخته‌اید.<br>مثلاً «کتابخانه» یا «آموزش‌ها» بسازید.') + '</div>';
@@ -52,7 +130,7 @@
       var t = document.createElement('div'); t.className = 'tile fade';
       t.innerHTML = '<div class="tile-tools"><button class="btn sm icon ghost" data-a="up" aria-label="بالا" type="button">' + ic('up') + '</button><button class="btn sm icon ghost" data-a="down" aria-label="پایین" type="button">' + ic('down') + '</button>' +
         '<button class="btn sm icon" data-a="edit" aria-label="ویرایش" type="button">' + ic('edit') + '</button><button class="btn sm icon danger" data-a="del" aria-label="حذف" type="button">' + ic('trash') + '</button></div>' +
-        '<a href="#/pages/' + s.id + '" style="display:flex;flex-direction:column;gap:12px;flex:1"><div class="tile-ic">' + ic(s.icon || 'folder') + '</div><h3>' + S.esc(s.title) + '</h3>' + (s.body ? '<p>' + S.esc(s.body) + '</p>' : '') +
+        '<a href="#/pages/' + s.id + '" style="display:flex;flex-direction:column;gap:12px;flex:1">' + (S.safeUrl(s.image, true) ? '<img class="tile-img" alt="" src="' + S.esc(S.safeUrl(s.image, true)) + '">' : '<div class="tile-ic">' + ic(s.icon || 'folder') + '</div>') + '<h3>' + S.esc(s.title) + '</h3>' + (s.body ? '<p>' + S.esc(s.body) + '</p>' : '') +
         '<div class="meta"><span>' + S.toFa(E.kids(s.id).length) + ' مورد</span><span class="badge acc">' + ic('users') + S.toFa(n) + ' کاربر دسترسی دارند</span></div></a>';
       wireRow(t, s, i, list);
       box.appendChild(t);
@@ -63,10 +141,10 @@
   function row(it, i, list) {
     var el = document.createElement('div'); el.className = 'item ed fade';
     var prev = it.kind === 'link' ? it.url : it.kind === 'dropdown' ? (it.options || []).join('، ') : it.kind === 'audio' ? (it.media ? 'فایل صوتی ذخیره شده' : 'بدون فایل') : it.body;
-    el.innerHTML = '<div class="item-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</div><div class="item-main"><div class="kind">' + S.esc(S.KIND[it.kind]) + '</div><h3>' + S.esc(it.title) + '</h3>' +
+    el.innerHTML = '<div class="item-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</div><div class="item-main"><div class="kind">' + S.esc(S.KIND[it.kind]) + '</div><h3>' + (it.num !== null && it.num !== undefined ? '<span class="num">' + S.toFa(it.num) + '</span>' : '') + S.esc(it.title) + '</h3>' +
       (prev ? '<div class="prev">' + S.esc(String(prev).slice(0, 140)) + '</div>' : '') + '</div>' +
       '<div class="tools">' + (it.kind === 'page' ? '<a class="btn sm" href="#/pages/' + it.id + '">' + ic('forward') + '<span>باز کردن</span></a>' : '') +
-      '<button class="btn sm icon ghost" data-a="up" aria-label="بالا" type="button">' + ic('up') + '</button><button class="btn sm icon ghost" data-a="down" aria-label="پایین" type="button">' + ic('down') + '</button>' +
+      (it.num !== null && it.num !== undefined ? '' : '<button class="btn sm icon ghost" data-a="up" aria-label="بالا" type="button">' + ic('up') + '</button><button class="btn sm icon ghost" data-a="down" aria-label="پایین" type="button">' + ic('down') + '</button>') +
       '<button class="btn sm icon" data-a="edit" aria-label="ویرایش" type="button">' + ic('edit') + '</button><button class="btn sm icon danger" data-a="del" aria-label="حذف" type="button">' + ic('trash') + '</button></div>';
     wireRow(el, it, i, list);
     return el;
@@ -84,7 +162,7 @@
           if (r.error) return S.toast(S.errMsg(r.error), 'error');
           S.toast('حذف شد.', 'success'); return E.render();
         }
-        var j = a === 'up' ? i - 1 : i + 1; if (j < 0 || j >= list.length) return;
+        var j = a === 'up' ? i - 1 : i + 1; if (j < 0 || j >= list.length || (list[j].num !== null && list[j].num !== undefined)) return;
         var o = list[j], r1 = await sb.from('pages').update({ sort: o.sort }).eq('id', it.id), r2 = await sb.from('pages').update({ sort: it.sort }).eq('id', o.id);
         if (r1.error || r2.error) return S.toast(S.errMsg(r1.error || r2.error), 'error');
         E.render();
@@ -105,15 +183,18 @@
   }
 
   /* ویرایشگر مشترک */
-  function editor(kind, item, parentId) {
+  function editor(kind, item, parentId, opts) {
+    opts = opts || {};
+    var imgPick = null;
     var isNew = !item, isRoot = !parentId && (isNew || !item.parent_id);
     var w = document.createElement('div'), media = item ? item.media : '', f = '';
     var tname = isRoot ? 'صفحه' : S.KIND[kind];
     f += '<div class="field"><label>' + (kind === 'writing' ? 'عنوان نوشته' : 'عنوان') + '</label><input id="eT" maxlength="120" autocomplete="off"></div>';
     if (kind === 'writing') f += '<div class="field"><label>متن</label><textarea id="eB" style="min-height:200px"></textarea></div>';
     else f += '<div class="field"><label>توضیح <span class="muted">(اختیاری)</span></label><textarea id="eB" style="min-height:76px"></textarea></div>';
-    if (kind === 'page') f += '<div class="field"><label>آیکون</label><div class="icon-pick" id="eI"></div></div>';
-    if (kind === 'card') f += '<div class="field"><label>نشانی تصویر <span class="muted">(اختیاری)</span></label><input id="eImg" type="url" placeholder="https://..."></div>';
+    if (!isRoot) f += '<div class="field"><label>شماره <span class="muted">(اختیاری)</span></label><input id="eN" inputmode="numeric" autocomplete="off" placeholder="مثلاً ۲۴" style="max-width:160px"><div class="hint">با شماره می‌توانید مثلاً «جک ۲۴» را بسازید؛ آیتم‌های شماره‌دار به ترتیب شماره چیده می‌شوند و عنوانشان می‌تواند خالی باشد.</div></div>';
+    if (kind === 'page') f += '<div class="field"><label>آیکون</label><div class="icon-pick" id="eI"></div></div><div id="eImgBox"></div>';
+    if (kind === 'card') f += '<div id="eImgBox"></div>';
     if (kind === 'link') f += '<div class="field"><label>نشانی لینک</label><input id="eU" type="url" placeholder="https://..."></div>';
     if (kind === 'dropdown') f += '<div class="field"><label>گزینه‌ها (هر گزینه در یک خط)</label><textarea id="eO" style="min-height:130px"></textarea></div>';
     if (kind === 'audio') f += '<div class="field"><label>فایل صوتی</label><div class="rec"><button type="button" class="btn" id="rStart">' + ic('rec') + '<span>شروع ضبط</span></button><button type="button" class="btn" id="rStop" disabled>' + ic('stop') + '<span>پایان</span></button>' +
@@ -123,9 +204,12 @@
     w.innerHTML = f;
     var $$ = function (s) { return w.querySelector(s); };
     var icon = item ? item.icon : 'folder';
+    if (opts.num !== undefined && $$('#eN')) $$('#eN').value = S.toFa(opts.num);
+    if (item && $$('#eN') && item.num !== null && item.num !== undefined) $$('#eN').value = S.toFa(item.num);
+    if ($$('#eImgBox')) { imgPick = imagePicker(item ? item.image : '', kind === 'page' ? 'تصویر صفحه (جای آیکون نمایش داده می‌شود)' : 'تصویر'); $$('#eImgBox').appendChild(imgPick.node); }
     if (item) {
       $$('#eT').value = item.title; $$('#eB').value = item.body || '';
-      if ($$('#eImg')) $$('#eImg').value = item.image || ''; if ($$('#eU')) $$('#eU').value = item.url || '';
+      if ($$('#eU')) $$('#eU').value = item.url || '';
       if ($$('#eO')) $$('#eO').value = (item.options || []).join('\n');
     }
     if (kind === 'page') {
@@ -158,14 +242,21 @@
     }
     var m = S.modal({
       title: (isNew ? 'ساخت ' : 'ویرایش ') + tname, body: w, wide: true, onClose: function () { try { var a = w.querySelector('#rStop'); a && !a.disabled && a.click(); } catch (e) {} },
-      actions: [{ label: 'ذخیره', cls: 'primary', icon: 'check', onClick: save }, { label: 'انصراف', onClick: function (x) { x.close(); } }]
+      actions: [{ label: 'ذخیره', cls: 'primary', icon: 'check', onClick: save }].concat(isNew && !isRoot ? [{ label: 'ذخیره و بعدی', icon: 'plus', onClick: function (x) { save(x, true); } }] : [], [{ label: 'انصراف', onClick: function (x) { x.close(); } }])
     });
     function err(t) { var e = $$('#eMsg'); e.className = 'msg error'; e.textContent = t; }
-    async function save(x) {
-      var title = $$('#eT').value.trim(); if (!title) return err('عنوان را وارد کنید.');
+    async function save(x, again) {
+      var title = $$('#eT').value.trim(), num = null;
+      if ($$('#eN')) {
+        var nv = S.faDigits($$('#eN').value.trim());
+        if (nv) { if (!/^\d{1,9}$/.test(nv)) return err('شماره باید یک عدد صحیح باشد.'); num = parseInt(nv, 10); }
+        if (num !== null && E.kids(parentId).some(function (k) { return k.num === num && (!item || k.id !== item.id); })) return err('شماره‌ی ' + S.toFa(num) + ' در این صفحه قبلاً استفاده شده است.');
+      }
+      if (!title && num === null) return err('عنوان یا شماره را وارد کنید.');
       var row = { title: title, body: $$('#eB').value.trim() };
+      if ($$('#eN')) row.num = num;
       if (kind === 'page') row.icon = icon;
-      if (kind === 'card') { var im = $$('#eImg').value.trim(); if (im && !S.safeUrl(im)) return err('نشانی تصویر باید با http یا https شروع شود.'); row.image = im; }
+      if (imgPick) { if (!imgPick.valid()) return err('نشانی تصویر باید با http یا https شروع شود.'); row.image = imgPick.get(); }
       if (kind === 'link') { var u = $$('#eU').value.trim(); if (!S.safeUrl(u)) return err('نشانی لینک معتبر نیست (با https:// شروع شود).'); row.url = u; }
       if (kind === 'dropdown') { row.options = $$('#eO').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); if (!row.options.length) return err('حداقل یک گزینه بنویسید.'); }
       if (kind === 'audio') { if (!media) return err('یک فایل صوتی ضبط یا انتخاب کنید.'); row.media = media; }
@@ -174,7 +265,9 @@
       if (isNew) { row.kind = kind; row.parent_id = parentId || null; row.sort = Date.now(); r = await sb.from('pages').insert(row); }
       else r = await sb.from('pages').update(row).eq('id', item.id);
       if (r.error) { x.setBusy(false); return err(S.errMsg(r.error)); }
-      S.toast('ذخیره شد.', 'success'); x.close(); E.render();
+      S.toast('ذخیره شد.', 'success'); x.close();
+      if (again) { await E.loadPages(); E.render(); return editor(kind, null, parentId, { num: num !== null ? num + 1 : undefined }); }
+      E.render();
     }
   }
 })();
