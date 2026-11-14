@@ -12,7 +12,7 @@
   /* هر بخش یک رنگ مخصوص خودش دارد (از روی شناسه) تا صفحه‌ها شبیه هم نباشند */
   var HUES = [263, 12, 172, 38, 200, 330, 100, 285, 350, 218];
   function hueOf(id) { var h = 0, s = String(id || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return HUES[h % HUES.length]; }
-  function hueStyle(h) { return '--h:' + h + ';--accent:hsl(' + h + ' 80% 66%);--soft:hsla(' + h + ',80%,66%,.16);--border-a:hsla(' + h + ',70%,60%,.45)'; }
+  function hueStyle() { return ''; } /* رنگ را خود کاربر از تنظیمات انتخاب می‌کند */
   function greet() { var h = new Date().getHours(); return h < 5 ? 'شب بخیر' : h < 12 ? 'صبح بخیر' : h < 16 ? 'ظهر بخیر' : h < 19 ? 'عصر بخیر' : 'شب بخیر'; }
   function pathTitle(it) { return chain(it.id).slice(0, -1).map(function (n) { return n.title; }).join(' › '); }
   var query = '';
@@ -66,10 +66,10 @@
     } else {
       var rt = chain(cur.id)[0], ch = kids(cur.id), nn = ch.filter(function (x) { return x.num !== null && x.num !== undefined; }).length;
       var cimg = S.safeUrl(cur.image, true);
-      head = crumbsHtml(chain(cur.id)) + '<div class="page-head sect fade" style="' + hueStyle(hueOf(rt.id)) + '">' + (cimg ? '<img class="sect-img" alt="" src="' + S.esc(cimg) + '">' : '<div class="sect-ic">' + ic(cur.icon || 'folder') + '</div>') +
-        '<div style="flex:1;min-width:0"><h1>' + S.esc(cur.title) + '</h1>' + (cur.body ? '<p class="sub">' + S.esc(cur.body) + '</p>' : '') +
-        '<div class="chips"><span class="chip2">' + S.toFa(ch.length) + ' مورد</span>' + (nn ? '<span class="chip2">' + S.toFa(nn) + ' شماره‌دار</span>' : '') + '</div></div>' +
-        '<div class="head-actions"><button class="btn ghost" id="upBtn" type="button">' + ic('back') + '<span>بازگشت</span></button></div></div>';
+      head = crumbsHtml(chain(cur.id)) + '<div class="page-head sect fade">' + (cimg ? '<img class="sect-img" alt="" src="' + S.esc(cimg) + '">' : '<div class="sect-ic">' + ic(cur.icon || 'folder') + '</div>') +
+        '<div style="flex:1;min-width:0"><h1>' + S.esc(cur.title) + '</h1>' + (cur.body ? '<p class="sub">' + S.esc(cur.body) + '</p>' : '') + '</div>' +
+        '<span class="chip2">' + S.toFa(ch.length) + ' مورد' + (nn ? ' · ' + S.toFa(nn) + ' شماره‌دار' : '') + '</span>' +
+        '<button class="btn sm ghost" id="upBtn" type="button">' + ic('back') + '<span>بازگشت</span></button></div>';
     }
     app.innerHTML = head + '<div id="list"></div>';
     function renderList() {

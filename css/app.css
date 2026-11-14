@@ -366,3 +366,14 @@ main .item:not(.item-open):hover{border-color:var(--accent);border-inline-start-
 .item-open .item-go{transition:.18s}.item-open:hover .item-go{color:var(--accent);transform:translateX(-4px)}
 button.item{text-align:right;width:100%;color:var(--text)}
 @media (max-width:640px){.uhero-stats{width:100%}.uhero-stats div{flex:1}.page-head.sect{flex-wrap:wrap}.sect-ic{width:52px;height:52px}}
+
+
+/* سربرگ فشرده‌ی «الان کجا هستیم» */
+.page-head.sect{padding:10px 14px;gap:12px;margin-bottom:14px;border-radius:16px;background:var(--card);align-items:center;flex-wrap:nowrap}
+.page-head.sect>.sect-ic{width:38px;height:38px;border-radius:12px;font-size:18px;box-shadow:none}
+.page-head.sect .sect-img{width:38px;height:38px;border-radius:12px}
+.page-head.sect h1{font-size:18px;line-height:1.4}
+.page-head.sect .sub{font-size:12.5px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.page-head.sect .chip2{flex:none}
+@media (max-width:560px){.page-head.sect .chip2{display:none}}
+.item.ed .item-thumb{width:48px;height:48px}

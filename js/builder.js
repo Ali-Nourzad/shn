@@ -141,7 +141,8 @@
   function row(it, i, list) {
     var el = document.createElement('div'); el.className = 'item ed fade';
     var prev = it.kind === 'link' ? it.url : it.kind === 'dropdown' ? (it.options || []).join('، ') : it.kind === 'audio' ? (it.media ? 'فایل صوتی ذخیره شده' : 'بدون فایل') : it.body;
-    el.innerHTML = '<div class="item-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</div><div class="item-main"><div class="kind">' + S.esc(S.KIND[it.kind]) + '</div><h3>' + (it.num !== null && it.num !== undefined ? '<span class="num">' + S.toFa(it.num) + '</span>' : '') + S.esc(it.title) + '</h3>' +
+    var pic = S.safeUrl(it.image, true);
+    el.innerHTML = (pic ? '<img class="item-thumb" alt="" loading="lazy" src="' + S.esc(pic) + '">' : '<div class="item-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</div>') + '<div class="item-main"><div class="kind">' + S.esc(S.KIND[it.kind]) + '</div><h3>' + (it.num !== null && it.num !== undefined ? '<span class="num">' + S.toFa(it.num) + '</span>' : '') + S.esc(it.title) + '</h3>' +
       (prev ? '<div class="prev">' + S.esc(String(prev).slice(0, 140)) + '</div>' : '') + '</div>' +
       '<div class="tools">' + (it.kind === 'page' ? '<a class="btn sm" href="#/pages/' + it.id + '">' + ic('forward') + '<span>باز کردن</span></a>' : '') +
       (it.num !== null && it.num !== undefined ? '' : '<button class="btn sm icon ghost" data-a="up" aria-label="بالا" type="button">' + ic('up') + '</button><button class="btn sm icon ghost" data-a="down" aria-label="پایین" type="button">' + ic('down') + '</button>') +
