@@ -387,3 +387,23 @@ html.light .filecard .dl,html.light .lightbox .lb-t a{background:rgba(0,0,0,.08)
 html.light .btn.danger{color:#c0283a}
 html.light .msg.error,html.light .badge.bad{color:#c0283a}
 html.light .toast.success{color:#0f8f61}
+
+
+/* منوی رنگ: سه زبانه + یک پالت مشترک */
+.pal2{padding:8px 10px 6px;max-height:none;overflow:visible}
+.pal-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:12px;background:var(--bg);border:1px solid var(--border)}
+.pal-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;height:34px;border-radius:9px;color:var(--muted);font-size:12.5px;transition:.15s}
+.pal-tabs button i{width:13px;height:13px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--text) 35%,transparent);flex:none}
+.pal-tabs button.on{background:var(--card2);color:var(--text);box-shadow:0 0 0 1px var(--border)}
+.pal-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;padding:12px 2px 10px}
+.dot{aspect-ratio:1;border-radius:50%;border:2px solid color-mix(in srgb,var(--text) 18%,transparent);transition:transform .12s}
+.dot:hover{transform:scale(1.12)}
+.dot.on{outline:2px solid var(--text);outline-offset:2px}
+.pal-ctl{display:flex;align-items:center;gap:8px}
+.pal-range{flex:1;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+.pal-range input{flex:1;min-width:0;accent-color:var(--accent);height:4px}
+.pal-custom{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:9px;border:1px dashed var(--border);font-size:12px;color:var(--muted);cursor:pointer;position:relative;overflow:hidden}
+.pal-custom input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.pal-custom.on{border-style:solid;border-color:var(--accent);color:var(--text)}
+.pal-reset{height:30px;padding:0 10px;border-radius:9px;border:1px solid var(--border);font-size:12px;color:var(--muted)}
+.pal-reset.on{opacity:.5}

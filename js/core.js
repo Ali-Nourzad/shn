@@ -134,89 +134,105 @@
   }
 
   /* ---------- تم ---------- */
-  var THEMES = [
-    { n: 'بنفش', h: 263, s: 85, l: 65 }, { n: 'صورتی', h: 330, s: 80, l: 62 }, { n: 'سبز', h: 145, s: 60, l: 48 },
-    { n: 'قرمز', h: 0, s: 78, l: 58 }, { n: 'نارنجی', h: 25, s: 90, l: 55 }, { n: 'زرد', h: 48, s: 95, l: 55 },
-    { n: 'فیروزه‌ای', h: 175, s: 75, l: 45 }, { n: 'آبی', h: 215, s: 85, l: 60 }, { n: 'نیلی', h: 235, s: 75, l: 62 },
-    { n: 'قهوه‌ای', h: 25, s: 45, l: 42 }, { n: 'آبی یخی', h: 195, s: 65, l: 72 }, { n: 'خاکستری', h: 220, s: 8, l: 65 },
-    { n: 'سفید', h: 0, s: 0, l: 97, white: true }
+  /* یک مجموعه‌رنگ برای هر سه کار (رنگ اصلی، پس‌زمینه، نوشته) */
+  var COLORS = [
+    { n: 'بنفش', h: 263, s: 85, l: 65 }, { n: 'ارغوانی', h: 290, s: 70, l: 60 }, { n: 'صورتی', h: 330, s: 80, l: 62 }, { n: 'قرمز', h: 0, s: 78, l: 58 },
+    { n: 'نارنجی', h: 25, s: 90, l: 55 }, { n: 'زرد', h: 48, s: 95, l: 55 }, { n: 'لیمویی', h: 85, s: 70, l: 52 }, { n: 'سبز', h: 145, s: 60, l: 48 },
+    { n: 'فیروزه‌ای', h: 175, s: 75, l: 45 }, { n: 'آبی یخی', h: 195, s: 65, l: 72 }, { n: 'آبی', h: 215, s: 85, l: 60 }, { n: 'نیلی', h: 235, s: 75, l: 62 },
+    { n: 'قهوه‌ای', h: 25, s: 45, l: 42 }, { n: 'خاکستری', h: 220, s: 8, l: 65 }, { n: 'سفید', h: 0, s: 0, l: 100, fixed: 100 }, { n: 'مشکی', h: 0, s: 0, l: 0, fixed: 0 }
   ];
-  var SHADES = ['ملایم', 'مات', 'معمولی', 'تیره', 'پررنگ'], ADJ = [18, -5, 0, -12, -20];
-  /* پس‌زمینه‌ی کل سایت: h/s/l = رنگ پس‌زمینه؛ light = روشن (متن تیره می‌شود) */
-  var BGS = [
-    { n: 'هماهنگ با رنگ اصلی', auto: true }, { n: 'مشکی', h: 0, s: 0, l: 3 }, { n: 'خاکستری تیره', h: 220, s: 8, l: 10 },
-    { n: 'سرمه‌ای', h: 225, s: 45, l: 10 }, { n: 'بنفش تیره', h: 270, s: 40, l: 10 }, { n: 'سبز تیره', h: 160, s: 35, l: 8 },
-    { n: 'قرمز تیره', h: 350, s: 40, l: 9 }, { n: 'قهوه‌ای تیره', h: 25, s: 30, l: 9 }, { n: 'سفید', h: 0, s: 0, l: 99, light: true },
-    { n: 'کرم', h: 40, s: 45, l: 95, light: true }, { n: 'آبی روشن', h: 210, s: 60, l: 96, light: true }, { n: 'صورتی روشن', h: 335, s: 60, l: 96, light: true }
-  ];
-  /* رنگ نوشته‌ها (خودکار = سفید روی پس‌زمینه‌ی تیره، تیره روی پس‌زمینه‌ی روشن) */
-  var TEXTS = [
-    { n: 'خودکار', auto: true }, { n: 'سفید', c: '#ffffff' }, { n: 'کرم', c: '#f5ead3' }, { n: 'آبی یخی', c: '#cfeaff' },
-    { n: 'سبز روشن', c: '#d3f5df' }, { n: 'صورتی روشن', c: '#ffd9ea' }, { n: 'زرد ملایم', c: '#fff1b8' },
-    { n: 'مشکی', c: '#111217' }, { n: 'سرمه‌ای', c: '#1b2440' }, { n: 'قهوه‌ای', c: '#3b2a1e' }, { n: 'سبز تیره', c: '#16372a' }, { n: 'بنفش تیره', c: '#2c1d4d' }
-  ];
-  var theme = { i: 0, s: 2, b: 0, t: 0 };
+  var ACC_ADJ = [18, -5, 0, -12, -20];
+  var BG_L = [6, 13, 26, 86, 96];            /* تیره → روشن */
+  var TX_L = [96, 84, 68, 32, 14];           /* روشن → تیره */
+  var SLIDER = { a: ['ملایم', 'پررنگ'], b: ['تیره', 'روشن'], t: ['روشن', 'تیره'] };
+  var DEF = { a: { i: 0, s: 2 }, b: { i: -1, s: 0 }, t: { i: -1, s: 1 } };
+  var theme = JSON.parse(JSON.stringify(DEF));
   try {
-    var st = JSON.parse(localStorage.getItem('shn_theme') || 'null');
-    if (st && THEMES[st.i] && SHADES[st.s]) theme = { i: st.i, s: st.s, b: BGS[st.b] ? st.b : 0, t: TEXTS[st.t] ? st.t : 0 };
+    var st = JSON.parse(localStorage.getItem('shn_theme2') || 'null');
+    if (st && st.a && st.b && st.t) theme = st;
   } catch (e) {}
+  function hexToHsl(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return null;
+    var n = parseInt(m[1], 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, h = 0, l = (mx + mn) / 2, sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+    if (d) { if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+    return { h: Math.round(h), s: Math.round(sat * 100), l: Math.round(l * 100) };
+  }
+  function hslHex(h, s, l) {
+    s /= 100; l /= 100; var k = function (n) { return (n + h / 30) % 12; }, a = s * Math.min(l, 1 - l), f = function (n) { var v = l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return ('0' + Math.round(v * 255).toString(16)).slice(-2); };
+    return '#' + f(0) + f(8) + f(4);
+  }
+  function pick(key) {   /* رنگِ انتخاب‌شده‌ی یک بخش (هم از پالت، هم دلخواه) */
+    var c = theme[key]; if (c.hex) { var x = hexToHsl(c.hex); return x ? { h: x.h, s: x.s, l: x.l, custom: true } : null; }
+    return c.i >= 0 ? COLORS[c.i] : null;
+  }
   function applyTheme() {
-    var t = THEMES[theme.i], bg = BGS[theme.b], tx = TEXTS[theme.t], r = document.documentElement.style;
-    var l = t.white ? Math.max(70, Math.min(100, t.l + ADJ[theme.s])) : Math.max(25, Math.min(82, t.l + ADJ[theme.s]));
-    var light = !bg.auto && bg.light, bh = bg.auto ? t.h : bg.h, bs = bg.auto ? Math.min(t.s, 22) : bg.s;
-    /* روی پس‌زمینه‌ی روشن، رنگ اصلی خیلی روشن (سفید) دیده نمی‌شود؛ تیره‌اش می‌کنیم */
-    var al = light && l > 60 ? Math.min(l, t.white ? 22 : 48) : l, ainkDark = al > 60;
-    r.setProperty('--accent', 'hsl(' + t.h + ' ' + t.s + '% ' + al + '%)');
-    r.setProperty('--accent-ink', ainkDark ? '#14151d' : '#ffffff');
-    r.setProperty('--soft', 'hsla(' + t.h + ',' + t.s + '%,' + al + '%,.16)');
+    var r = document.documentElement.style, A = pick('a') || COLORS[0], B = pick('b'), T = pick('t');
+    var al = A.fixed !== undefined ? A.fixed : Math.max(25, Math.min(82, A.l + ACC_ADJ[theme.a.s]));
+    var bgL = null, light = false, bh, bs;
+    if (B) { bgL = B.fixed !== undefined ? B.fixed : BG_L[theme.b.s]; bh = B.h; bs = B.fixed !== undefined ? 0 : Math.min(B.s, 70); light = bgL > 55; }
+    else { bh = A.h; bs = Math.min(A.s, 22); bgL = 8; }
+    if (light && A.fixed === undefined && al > 60) al = Math.min(al, 48);
+    r.setProperty('--accent', 'hsl(' + A.h + ' ' + A.s + '% ' + al + '%)');
+    r.setProperty('--accent-ink', al > 60 ? '#14151d' : '#ffffff');
+    r.setProperty('--soft', 'hsla(' + A.h + ',' + A.s + '%,' + al + '%,.16)');
+    var cs = Math.min(bs, 28);
     if (light) {
-      r.setProperty('--bg', 'hsl(' + bh + ' ' + bs + '% ' + bg.l + '%)');
-      r.setProperty('--card', 'hsl(' + bh + ' ' + Math.min(bs, 30) + '% ' + Math.min(100, bg.l + 3) + '%)');
-      r.setProperty('--card2', 'hsl(' + bh + ' ' + Math.min(bs, 30) + '% ' + (bg.l - 4) + '%)');
-      r.setProperty('--border', 'hsl(' + bh + ' ' + Math.min(bs, 25) + '% ' + (bg.l - 14) + '%)');
+      r.setProperty('--bg', 'hsl(' + bh + ' ' + bs + '% ' + bgL + '%)');
+      r.setProperty('--card', 'hsl(' + bh + ' ' + cs + '% ' + Math.min(100, bgL + 3) + '%)');
+      r.setProperty('--card2', 'hsl(' + bh + ' ' + cs + '% ' + (bgL - 5) + '%)');
+      r.setProperty('--border', 'hsl(' + bh + ' ' + cs + '% ' + (bgL - 15) + '%)');
     } else {
-      var bl = bg.auto ? 8 : bg.l;
-      r.setProperty('--bg', 'hsl(' + bh + ' ' + bs + '% ' + bl + '%)');
-      r.setProperty('--card', 'hsl(' + bh + ' ' + Math.min(bs, 18) + '% ' + (bl + 4.5) + '%)');
-      r.setProperty('--card2', 'hsl(' + bh + ' ' + Math.min(bs, 18) + '% ' + (bl + 8) + '%)');
-      r.setProperty('--border', 'hsl(' + bh + ' ' + Math.min(bs, 16) + '% ' + (bl + 16) + '%)');
+      r.setProperty('--bg', 'hsl(' + bh + ' ' + bs + '% ' + bgL + '%)');
+      r.setProperty('--card', 'hsl(' + bh + ' ' + cs + '% ' + (bgL + 4.5) + '%)');
+      r.setProperty('--card2', 'hsl(' + bh + ' ' + cs + '% ' + (bgL + 8) + '%)');
+      r.setProperty('--border', 'hsl(' + bh + ' ' + cs + '% ' + (bgL + 17) + '%)');
     }
-    var text = tx.auto ? (light ? '#16171f' : '#f4f4f8') : tx.c;
+    var text;
+    if (T) text = T.fixed !== undefined ? hslHex(0, 0, T.fixed) : 'hsl(' + T.h + ' ' + Math.min(T.s + 10, 100) + '% ' + TX_L[theme.t.s] + '%)';
+    else text = light ? '#16171f' : '#f4f4f8';
     r.setProperty('--text', text);
-    r.setProperty('--muted', tx.auto ? (light ? '#5d6073' : '#a3a6b8') : 'color-mix(in srgb,' + text + ' 62%,var(--bg))');
-    document.documentElement.classList.toggle('light', !!light);
+    r.setProperty('--muted', T ? 'color-mix(in srgb,' + text + ' 62%,var(--bg))' : (light ? '#5d6073' : '#a3a6b8'));
+    document.documentElement.classList.toggle('light', light);
     r.colorScheme = light ? 'light' : 'dark';
-    try { localStorage.setItem('shn_theme', JSON.stringify(theme)); } catch (e) {}
-    document.querySelectorAll('.swatch.ac').forEach(function (b, i) { b.classList.toggle('selected', i === theme.i); });
-    document.querySelectorAll('.swatch.bgc').forEach(function (b, i) { b.classList.toggle('selected', i === theme.b); });
-    document.querySelectorAll('.swatch.txc').forEach(function (b, i) { b.classList.toggle('selected', i === theme.t); });
-    document.querySelectorAll('.shade').forEach(function (b, i) {
-      var sl = t.white ? Math.max(70, Math.min(100, t.l + ADJ[i])) : Math.max(25, Math.min(82, t.l + ADJ[i]));
-      b.style.background = 'hsl(' + t.h + ' ' + t.s + '% ' + sl + '%)';
-      b.classList.toggle('selected', i === theme.s);
-    });
+    try { localStorage.setItem('shn_theme2', JSON.stringify(theme)); } catch (e) {}
+    document.querySelectorAll('[data-tcolor]').forEach(function (b) { var k = b.getAttribute('data-tcolor'); b.style.background = cssOf(k); });
+    document.querySelectorAll('.pal2').forEach(function (w) { if (w._sync) w._sync(); });
+  }
+  function cssOf(key) {   /* رنگ نمایشی هر بخش برای نقطه‌ها */
+    var cs = getComputedStyle(document.documentElement);
+    return key === 'a' ? cs.getPropertyValue('--accent') : key === 'b' ? cs.getPropertyValue('--bg') : cs.getPropertyValue('--text');
   }
   applyTheme();
+  /* منوی رنگ: سه زبانه (رنگ اصلی/پس‌زمینه/نوشته) با یک پالت مشترک */
   function paletteNode() {
-    var w = document.createElement('div'); w.className = 'palette-wrap';
-    function group(title, list, cls, paint, key) {
-      var h = document.createElement('div'); h.className = 'pal-title'; h.textContent = title; w.appendChild(h);
-      var p = document.createElement('div'); p.className = 'palette';
-      list.forEach(function (t, i) {
-        var b = document.createElement('button'); b.type = 'button'; b.className = 'swatch ' + cls; b.title = t.n; b.setAttribute('aria-label', t.n);
-        paint(b, t); b.onclick = function () { theme[key] = i; applyTheme(); }; p.appendChild(b);
-      });
-      w.appendChild(p);
-    }
-    group('رنگ اصلی (دکمه‌ها و تأکیدها)', THEMES, 'ac', function (b, t) { b.style.background = 'hsl(' + t.h + ' ' + t.s + '% ' + t.l + '%)'; }, 'i');
-    var s = document.createElement('div'); s.className = 'shades';
-    SHADES.forEach(function (n, i) {
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'shade'; b.title = n; b.setAttribute('aria-label', n);
-      b.onclick = function () { theme.s = i; applyTheme(); }; s.appendChild(b);
+    var w = document.createElement('div'); w.className = 'palette-wrap pal2'; var cur = 'a';
+    var TABS = [['a', 'رنگ اصلی'], ['b', 'پس‌زمینه'], ['t', 'نوشته']];
+    w.innerHTML = '<div class="pal-tabs" role="tablist">' + TABS.map(function (t) { return '<button type="button" role="tab" data-k="' + t[0] + '"><i data-tcolor="' + t[0] + '"></i><span>' + t[1] + '</span></button>'; }).join('') + '</div>' +
+      '<div class="pal-grid"></div>' +
+      '<div class="pal-ctl"><label class="pal-range"><span data-r="lo"></span><input type="range" min="0" max="4" step="1"><span data-r="hi"></span></label>' +
+      '<label class="pal-custom" title="رنگ دلخواه"><input type="color"><span>دلخواه</span></label><button type="button" class="pal-reset" data-r="reset"></button></div>';
+    var grid = w.querySelector('.pal-grid'), rng = w.querySelector('input[type=range]'), col = w.querySelector('input[type=color]'), rs = w.querySelector('[data-r=reset]');
+    COLORS.forEach(function (c, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'dot'; b.title = c.n; b.setAttribute('aria-label', c.n); b.setAttribute('data-i', i);
+      b.style.background = 'hsl(' + c.h + ' ' + c.s + '% ' + (c.fixed !== undefined ? c.fixed : c.l) + '%)';
+      b.onclick = function () { theme[cur].i = i; delete theme[cur].hex; applyTheme(); }; grid.appendChild(b);
     });
-    w.appendChild(s);
-    group('رنگ پس‌زمینه‌ی سایت', BGS, 'bgc', function (b, t) { b.style.background = t.auto ? 'linear-gradient(135deg,hsl(263 22% 8%) 50%,hsl(175 22% 8%) 50%)' : 'hsl(' + t.h + ' ' + t.s + '% ' + t.l + '%)'; }, 'b');
-    group('رنگ نوشته‌ها', TEXTS, 'txc', function (b, t) { b.textContent = 'آ'; var dk = !t.auto && ['#111217','#1b2440','#3b2a1e','#16372a','#2c1d4d'].indexOf(t.c) >= 0; b.style.background = t.auto ? 'var(--bg)' : dk ? '#ececf2' : '#2a2b35'; b.style.color = t.auto ? 'var(--text)' : t.c; b.style.fontWeight = '800'; if (t.auto) b.style.borderStyle = 'dashed'; }, 't');
+    w.querySelectorAll('.pal-tabs button').forEach(function (t) { t.onclick = function () { cur = t.getAttribute('data-k'); w._sync(); }; });
+    rng.oninput = function () { theme[cur].s = +rng.value; applyTheme(); };
+    col.oninput = function () { theme[cur].hex = col.value; theme[cur].i = -2; applyTheme(); };
+    rs.onclick = function () { theme[cur] = JSON.parse(JSON.stringify(DEF[cur])); applyTheme(); };
+    w._sync = function () {
+      w.querySelectorAll('.pal-tabs button').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-k') === cur); t.setAttribute('aria-selected', t.getAttribute('data-k') === cur); });
+      var c = theme[cur];
+      grid.querySelectorAll('.dot').forEach(function (d) { d.classList.toggle('on', !c.hex && +d.getAttribute('data-i') === c.i); });
+      var pc = pick(cur), fixed = pc && pc.fixed !== undefined;
+      rng.value = c.s; rng.disabled = !pc || fixed || cur === 'a' && false;
+      w.querySelector('[data-r=lo]').textContent = SLIDER[cur][0]; w.querySelector('[data-r=hi]').textContent = SLIDER[cur][1];
+      col.value = c.hex || (pc ? hslHex(pc.h, pc.s, pc.l) : '#888888');
+      w.querySelector('.pal-custom').classList.toggle('on', !!c.hex);
+      rs.textContent = cur === 'a' ? 'پیش‌فرض' : 'خودکار';
+      rs.classList.toggle('on', cur !== 'a' ? c.i === -1 && !c.hex : c.i === 0 && !c.hex);
+    };
     setTimeout(applyTheme, 0); return w;
   }
 
