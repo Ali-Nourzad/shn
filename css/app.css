@@ -182,11 +182,11 @@ button.tile:hover,a.tile:hover{transform:translateY(-4px);border-color:var(--acc
 .menu-sep{height:1px;background:var(--border);margin:6px 4px}
 .menu-title{font-size:11px;color:var(--muted);padding:8px 12px 4px}
 .palette{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:10px 8px 6px}
-.swatch{height:30px;border-radius:9px;border:2px solid rgba(255,255,255,.2)}
-.swatch.selected{outline:2px solid #fff;outline-offset:2px}
+.swatch{height:30px;border-radius:9px;border:2px solid color-mix(in srgb,var(--text) 22%,transparent)}
+.swatch.selected{outline:2px solid var(--text);outline-offset:2px}
 .shades{display:flex;gap:5px;padding:4px 8px 10px}
 .shade{flex:1;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,.25)}
-.shade.selected{outline:2px solid #fff;outline-offset:1px}
+.shade.selected{outline:2px solid var(--text);outline-offset:1px}
 
 /* پنجره */
 .overlay{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(6,7,12,.72);
@@ -377,3 +377,13 @@ button.item{text-align:right;width:100%;color:var(--text)}
 .page-head.sect .chip2{flex:none}
 @media (max-width:560px){.page-head.sect .chip2{display:none}}
 .item.ed .item-thumb{width:48px;height:48px}
+
+.pal-title{padding:10px 8px 0;font-size:12px;color:var(--muted)}
+.pal-title:first-child{padding-top:6px}
+.palette-wrap .shades{padding:2px 8px 4px}
+.palette-wrap{max-height:70vh;overflow-y:auto}
+.swatch.txc{font-size:14px;display:grid;place-items:center;padding:0;line-height:1}
+html.light .filecard .dl,html.light .lightbox .lb-t a{background:rgba(0,0,0,.08)}
+html.light .btn.danger{color:#c0283a}
+html.light .msg.error,html.light .badge.bad{color:#c0283a}
+html.light .toast.success{color:#0f8f61}

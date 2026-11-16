@@ -138,45 +138,86 @@
     { n: 'بنفش', h: 263, s: 85, l: 65 }, { n: 'صورتی', h: 330, s: 80, l: 62 }, { n: 'سبز', h: 145, s: 60, l: 48 },
     { n: 'قرمز', h: 0, s: 78, l: 58 }, { n: 'نارنجی', h: 25, s: 90, l: 55 }, { n: 'زرد', h: 48, s: 95, l: 55 },
     { n: 'فیروزه‌ای', h: 175, s: 75, l: 45 }, { n: 'آبی', h: 215, s: 85, l: 60 }, { n: 'نیلی', h: 235, s: 75, l: 62 },
-    { n: 'قهوه‌ای', h: 25, s: 45, l: 42 }, { n: 'آبی یخی', h: 195, s: 65, l: 72 }, { n: 'خاکستری', h: 220, s: 8, l: 65 }
+    { n: 'قهوه‌ای', h: 25, s: 45, l: 42 }, { n: 'آبی یخی', h: 195, s: 65, l: 72 }, { n: 'خاکستری', h: 220, s: 8, l: 65 },
+    { n: 'سفید', h: 0, s: 0, l: 97, white: true }
   ];
   var SHADES = ['ملایم', 'مات', 'معمولی', 'تیره', 'پررنگ'], ADJ = [18, -5, 0, -12, -20];
-  var theme = { i: 0, s: 2 };
+  /* پس‌زمینه‌ی کل سایت: h/s/l = رنگ پس‌زمینه؛ light = روشن (متن تیره می‌شود) */
+  var BGS = [
+    { n: 'هماهنگ با رنگ اصلی', auto: true }, { n: 'مشکی', h: 0, s: 0, l: 3 }, { n: 'خاکستری تیره', h: 220, s: 8, l: 10 },
+    { n: 'سرمه‌ای', h: 225, s: 45, l: 10 }, { n: 'بنفش تیره', h: 270, s: 40, l: 10 }, { n: 'سبز تیره', h: 160, s: 35, l: 8 },
+    { n: 'قرمز تیره', h: 350, s: 40, l: 9 }, { n: 'قهوه‌ای تیره', h: 25, s: 30, l: 9 }, { n: 'سفید', h: 0, s: 0, l: 99, light: true },
+    { n: 'کرم', h: 40, s: 45, l: 95, light: true }, { n: 'آبی روشن', h: 210, s: 60, l: 96, light: true }, { n: 'صورتی روشن', h: 335, s: 60, l: 96, light: true }
+  ];
+  /* رنگ نوشته‌ها (خودکار = سفید روی پس‌زمینه‌ی تیره، تیره روی پس‌زمینه‌ی روشن) */
+  var TEXTS = [
+    { n: 'خودکار', auto: true }, { n: 'سفید', c: '#ffffff' }, { n: 'کرم', c: '#f5ead3' }, { n: 'آبی یخی', c: '#cfeaff' },
+    { n: 'سبز روشن', c: '#d3f5df' }, { n: 'صورتی روشن', c: '#ffd9ea' }, { n: 'زرد ملایم', c: '#fff1b8' },
+    { n: 'مشکی', c: '#111217' }, { n: 'سرمه‌ای', c: '#1b2440' }, { n: 'قهوه‌ای', c: '#3b2a1e' }, { n: 'سبز تیره', c: '#16372a' }, { n: 'بنفش تیره', c: '#2c1d4d' }
+  ];
+  var theme = { i: 0, s: 2, b: 0, t: 0 };
   try {
     var st = JSON.parse(localStorage.getItem('shn_theme') || 'null');
-    if (st && THEMES[st.i] && SHADES[st.s]) theme = st;
+    if (st && THEMES[st.i] && SHADES[st.s]) theme = { i: st.i, s: st.s, b: BGS[st.b] ? st.b : 0, t: TEXTS[st.t] ? st.t : 0 };
   } catch (e) {}
   function applyTheme() {
-    var t = THEMES[theme.i], l = Math.max(25, Math.min(82, t.l + ADJ[theme.s])), r = document.documentElement.style;
-    r.setProperty('--accent', 'hsl(' + t.h + ' ' + t.s + '% ' + l + '%)');
-    r.setProperty('--accent-ink', l > 60 ? '#14151d' : '#ffffff');
-    r.setProperty('--soft', 'hsla(' + t.h + ',' + t.s + '%,' + l + '%,.16)');
-    r.setProperty('--bg', 'hsl(' + t.h + ' ' + Math.min(t.s, 22) + '% 8%)');
-    r.setProperty('--card', 'hsl(' + t.h + ' ' + Math.min(t.s, 18) + '% 12.5%)');
-    r.setProperty('--card2', 'hsl(' + t.h + ' ' + Math.min(t.s, 18) + '% 16%)');
-    r.setProperty('--border', 'hsl(' + t.h + ' ' + Math.min(t.s, 16) + '% 24%)');
+    var t = THEMES[theme.i], bg = BGS[theme.b], tx = TEXTS[theme.t], r = document.documentElement.style;
+    var l = t.white ? Math.max(70, Math.min(100, t.l + ADJ[theme.s])) : Math.max(25, Math.min(82, t.l + ADJ[theme.s]));
+    var light = !bg.auto && bg.light, bh = bg.auto ? t.h : bg.h, bs = bg.auto ? Math.min(t.s, 22) : bg.s;
+    /* روی پس‌زمینه‌ی روشن، رنگ اصلی خیلی روشن (سفید) دیده نمی‌شود؛ تیره‌اش می‌کنیم */
+    var al = light && l > 60 ? Math.min(l, t.white ? 22 : 48) : l, ainkDark = al > 60;
+    r.setProperty('--accent', 'hsl(' + t.h + ' ' + t.s + '% ' + al + '%)');
+    r.setProperty('--accent-ink', ainkDark ? '#14151d' : '#ffffff');
+    r.setProperty('--soft', 'hsla(' + t.h + ',' + t.s + '%,' + al + '%,.16)');
+    if (light) {
+      r.setProperty('--bg', 'hsl(' + bh + ' ' + bs + '% ' + bg.l + '%)');
+      r.setProperty('--card', 'hsl(' + bh + ' ' + Math.min(bs, 30) + '% ' + Math.min(100, bg.l + 3) + '%)');
+      r.setProperty('--card2', 'hsl(' + bh + ' ' + Math.min(bs, 30) + '% ' + (bg.l - 4) + '%)');
+      r.setProperty('--border', 'hsl(' + bh + ' ' + Math.min(bs, 25) + '% ' + (bg.l - 14) + '%)');
+    } else {
+      var bl = bg.auto ? 8 : bg.l;
+      r.setProperty('--bg', 'hsl(' + bh + ' ' + bs + '% ' + bl + '%)');
+      r.setProperty('--card', 'hsl(' + bh + ' ' + Math.min(bs, 18) + '% ' + (bl + 4.5) + '%)');
+      r.setProperty('--card2', 'hsl(' + bh + ' ' + Math.min(bs, 18) + '% ' + (bl + 8) + '%)');
+      r.setProperty('--border', 'hsl(' + bh + ' ' + Math.min(bs, 16) + '% ' + (bl + 16) + '%)');
+    }
+    var text = tx.auto ? (light ? '#16171f' : '#f4f4f8') : tx.c;
+    r.setProperty('--text', text);
+    r.setProperty('--muted', tx.auto ? (light ? '#5d6073' : '#a3a6b8') : 'color-mix(in srgb,' + text + ' 62%,var(--bg))');
+    document.documentElement.classList.toggle('light', !!light);
+    r.colorScheme = light ? 'light' : 'dark';
     try { localStorage.setItem('shn_theme', JSON.stringify(theme)); } catch (e) {}
-    document.querySelectorAll('.swatch').forEach(function (b, i) { b.classList.toggle('selected', i === theme.i); });
+    document.querySelectorAll('.swatch.ac').forEach(function (b, i) { b.classList.toggle('selected', i === theme.i); });
+    document.querySelectorAll('.swatch.bgc').forEach(function (b, i) { b.classList.toggle('selected', i === theme.b); });
+    document.querySelectorAll('.swatch.txc').forEach(function (b, i) { b.classList.toggle('selected', i === theme.t); });
     document.querySelectorAll('.shade').forEach(function (b, i) {
-      b.style.background = 'hsl(' + t.h + ' ' + t.s + '% ' + Math.max(25, Math.min(82, t.l + ADJ[i])) + '%)';
+      var sl = t.white ? Math.max(70, Math.min(100, t.l + ADJ[i])) : Math.max(25, Math.min(82, t.l + ADJ[i]));
+      b.style.background = 'hsl(' + t.h + ' ' + t.s + '% ' + sl + '%)';
       b.classList.toggle('selected', i === theme.s);
     });
   }
   applyTheme();
   function paletteNode() {
     var w = document.createElement('div'); w.className = 'palette-wrap';
-    var p = document.createElement('div'); p.className = 'palette';
-    THEMES.forEach(function (t, i) {
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'swatch'; b.title = t.n; b.setAttribute('aria-label', t.n);
-      b.style.background = 'hsl(' + t.h + ' ' + t.s + '% ' + t.l + '%)';
-      b.onclick = function () { theme.i = i; applyTheme(); }; p.appendChild(b);
-    });
+    function group(title, list, cls, paint, key) {
+      var h = document.createElement('div'); h.className = 'pal-title'; h.textContent = title; w.appendChild(h);
+      var p = document.createElement('div'); p.className = 'palette';
+      list.forEach(function (t, i) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'swatch ' + cls; b.title = t.n; b.setAttribute('aria-label', t.n);
+        paint(b, t); b.onclick = function () { theme[key] = i; applyTheme(); }; p.appendChild(b);
+      });
+      w.appendChild(p);
+    }
+    group('رنگ اصلی (دکمه‌ها و تأکیدها)', THEMES, 'ac', function (b, t) { b.style.background = 'hsl(' + t.h + ' ' + t.s + '% ' + t.l + '%)'; }, 'i');
     var s = document.createElement('div'); s.className = 'shades';
     SHADES.forEach(function (n, i) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'shade'; b.title = n; b.setAttribute('aria-label', n);
       b.onclick = function () { theme.s = i; applyTheme(); }; s.appendChild(b);
     });
-    w.appendChild(p); w.appendChild(s); setTimeout(applyTheme, 0); return w;
+    w.appendChild(s);
+    group('رنگ پس‌زمینه‌ی سایت', BGS, 'bgc', function (b, t) { b.style.background = t.auto ? 'linear-gradient(135deg,hsl(263 22% 8%) 50%,hsl(175 22% 8%) 50%)' : 'hsl(' + t.h + ' ' + t.s + '% ' + t.l + '%)'; }, 'b');
+    group('رنگ نوشته‌ها', TEXTS, 'txc', function (b, t) { b.textContent = 'آ'; var dk = !t.auto && ['#111217','#1b2440','#3b2a1e','#16372a','#2c1d4d'].indexOf(t.c) >= 0; b.style.background = t.auto ? 'var(--bg)' : dk ? '#ececf2' : '#2a2b35'; b.style.color = t.auto ? 'var(--text)' : t.c; b.style.fontWeight = '800'; if (t.auto) b.style.borderStyle = 'dashed'; }, 't');
+    setTimeout(applyTheme, 0); return w;
   }
 
   /* ---------- پشتیبانی ---------- */
