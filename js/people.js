@@ -85,6 +85,7 @@
         '<div class="ph">' + S.esc(p.phone || '—') + '<div class="muted" style="direction:rtl;font-size:11.5px">عضویت: ' + S.fmtDate(p.created_at) + '</div></div>' +
         '<div class="tags"><span class="badge ' + a.cls + '">' + ic('lock') + S.esc(a.txt) + '</span>' + (p.status === 'blocked' ? '<span class="badge bad">مسدود</span>' : '<span class="badge ok">فعال</span>') + '</div>' +
         '<div class="acts">' +
+          '<button class="btn sm icon" data-a="view" type="button" title="دیدن پنل این کاربر" aria-label="دیدن پنل این کاربر">' + ic('eye') + '</button>' +
           '<button class="btn sm" data-a="access" type="button" title="دسترسی به صفحه‌ها">' + ic('shield') + '<span>دسترسی</span></button>' +
           '<button class="btn sm icon" data-a="edit" type="button" title="ویرایش" aria-label="ویرایش">' + ic('edit') + '</button>' +
           '<button class="btn sm icon" data-a="block" type="button" title="' + (p.status === 'blocked' ? 'رفع مسدودی' : 'مسدود کردن') + '" aria-label="مسدودسازی">' + ic(p.status === 'blocked' ? 'check' : 'ban') + '</button>' +
@@ -97,6 +98,7 @@
   async function act(a, p) {
     if (a === 'edit') return personModal(p, 'info');
     if (a === 'access') return personModal(p, 'access');
+    if (a === 'view') { location.href = 'user-dashboard.html?preview=' + encodeURIComponent(p.id); return; }
     if (a === 'block') {
       var to = p.status === 'blocked' ? 'active' : 'blocked';
       if (to === 'blocked' && !(await S.confirmBox('«' + S.fullName(p) + '» مسدود شود؟ دیگر نمی‌تواند وارد سایت شود.', { okText: 'مسدود کن', danger: true }))) return;

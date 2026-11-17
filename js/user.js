@@ -3,6 +3,8 @@
   'use strict';
   var S = SHN, $ = S.$, sb = S.sb, app = $('app');
   var me = null, items = [], loaded = false;
+  /* حالت پیش‌نمایش: کارمند با حساب خودش پنل کاربر را می‌بیند (preview=all یا شناسه‌ی یک کاربر) */
+  var PV = new URLSearchParams(location.search).get('preview'), pvUser = null;
 
   var byId = function (id) { return items.find(function (x) { return x.id === id; }); };
   var kids = function (id) { return items.filter(function (x) { return x.parent_id === id; }).sort(S.cmpPages); };
@@ -21,6 +23,17 @@
     var r = await sb.from('pages').select('*').order('sort', { ascending: true });
     if (r.error) throw r.error;
     items = r.data || []; loaded = true;
+    if (PV && PV !== 'all') {
+      var q = await Promise.all([sb.from('profiles').select('*').eq('id', PV), sb.from('page_access').select('page_id').eq('user_id', PV), sb.from('page_deny').select('page_id').eq('user_id', PV)]);
+      pvUser = (q[0].data || [])[0]; if (!pvUser) throw new Error('این کاربر پیدا نشد.');
+      var acc = (q[1].data || []).map(function (x) { return x.page_id; }), den = (q[2].data || []).map(function (x) { return x.page_id; });
+      var map = {}; items.forEach(function (x) { map[x.id] = x; });
+      items = items.filter(function (x) {
+        if (!(pvUser.access_all || acc.indexOf(x.root_id) >= 0)) return false;
+        for (var n = x, g = 0; n && g++ < 30; n = n.parent_id ? map[n.parent_id] : null) if (den.indexOf(n.id) >= 0) return false;
+        return true;
+      });
+    }
   }
 
   function route() {
@@ -62,7 +75,7 @@
       head = '<section class="uhero fade"><div><span class="eyebrow">' + greet() + '</span><h1>' + S.esc(me.first_name || 'دوست عزیز') + '</h1><p class="sub">بخش موردنظر خود را انتخاب کنید یا در همه‌ی محتوا جستجو کنید.</p></div>' +
         '<div class="uhero-stats"><div><b>' + S.toFa(roots().length) + '</b><span>بخش</span></div><div><b>' + S.toFa(total) + '</b><span>مطلب</span></div></div></section>' +
         '<div class="toolbar fade"><label class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="جستجو در همه‌ی بخش‌ها…" autocomplete="off" value="' + S.esc(query) + '"></label>' +
-        '<a class="btn primary" href="#/support">' + ic('headset') + '<span>گفتگو با پشتیبانی</span></a></div>';
+        (PV ? '' : '<a class="btn primary" href="#/support">' + ic('headset') + '<span>گفتگو با پشتیبانی</span></a>') + '</div>';
     } else {
       var rt = chain(cur.id)[0], ch = kids(cur.id), nn = ch.filter(function (x) { return x.num !== null && x.num !== undefined; }).length;
       var cimg = S.safeUrl(cur.image, true);
@@ -127,8 +140,9 @@
       if (path.length > 1) out.push({ icon: 'home', label: 'خروج از بخش «' + path[0].title + '»', onClick: function () { location.hash = '#/'; } });
       out.push({ sep: true });
     }
-    out.push({ icon: 'user', label: 'حساب من', onClick: profileModal });
+    if (!PV) out.push({ icon: 'user', label: 'حساب من', onClick: profileModal });
     out.push({ sep: true, label: 'رنگ‌بندی سایت' }, { node: pal }, { sep: true });
+    if (PV) { out.push({ icon: 'back', label: 'بازگشت به پنل کارمند', onClick: leavePreview }); return out; }
     out.push({ icon: 'phone', label: 'تماس با پشتیبانی', onClick: function () { S.supportModal('call'); } });
     out.push({ icon: 'chat', label: 'گفتگو با پشتیبانی', onClick: function () { location.hash = '#/support'; } });
     out.push({ sep: true });
@@ -156,6 +170,21 @@
       ]
     });
   }
+  function leavePreview() { location.href = 'employee_dashboard.html' + (PV && PV !== 'all' ? '#/people' : ''); }
+  function previewBar() {
+    var b = document.getElementById('pvBar') || document.createElement('div'); b.id = 'pvBar'; b.className = 'pv-bar';
+    var who = PV === 'all' ? 'یک کاربر با دسترسی به همه‌ی بخش‌ها' : S.fullName(pvUser || me);
+    b.innerHTML = '<span>' + ic('eye') + '<b>نمای کاربر</b> · پنل «' + S.esc(who) + '» را می‌بینید؛ هیچ حسابی ساخته نمی‌شود.</span>' +
+      '<span class="pv-act"><select id="pvSel" aria-label="نمایش به‌عنوان"><option value="all">کاربر نمونه (همه‌ی بخش‌ها)</option></select><button type="button" class="btn sm">بازگشت به پنل کارمند</button></span>';
+    b.querySelector('button').onclick = leavePreview;
+    var sel = b.querySelector('#pvSel');
+    sb.from('profiles').select('id,first_name,last_name,role,status').eq('role', 'user').then(function (r) {
+      (r.data || []).forEach(function (u) { var o = document.createElement('option'); o.value = u.id; o.textContent = 'مثل ' + S.fullName(u); sel.appendChild(o); });
+      sel.value = PV;
+    });
+    sel.onchange = function () { location.href = 'user-dashboard.html?preview=' + encodeURIComponent(sel.value) + location.hash; };
+    if (!b.parentNode) document.body.insertBefore(b, document.body.firstChild);
+  }
   function head() {
     $('hello').textContent = S.fullName(me);
     $('whoName').textContent = S.fullName(me); $('whoAv').textContent = ''; $('whoAv').setAttribute('style', S.avatarStyle(me.id, me.role)); $('who').hidden = false;
@@ -163,19 +192,27 @@
 
   (async function init() {
     if (!sb) return S.fatal(S.connectError);
-    var g = await S.requireRole('user'); me = g.profile; head();
+    var g = await S.requireRole(PV ? 'employee' : 'user'); me = g.profile;
+    if (PV) {
+      if (PV === 'all') me = { id: me.id, role: 'user', first_name: 'کاربر', last_name: 'نمونه', status: 'active' };
+      previewBar();
+    }
+    head();
     S.mountMenu($('menuBtn'), menuItems);
-    if (me.status !== 'blocked') {
+    if (PV) { /* بدون پشتیبانی و بدون به‌روزرسانی پروفایل */ }
+    else if (me.status !== 'blocked') {
       $('supBtn').hidden = false;
       S.chat.watch(function (n) { var b = $('navChat'); if (!b) return; b.hidden = !n; b.textContent = S.toFa(n > 99 ? '99+' : n); });
     }
     try { await load(); } catch (e) { return S.fatal(S.errMsg(e)); }
+    if (PV && pvUser) { me = pvUser; head(); previewBar(); }
+    if (PV && route().support) location.hash = '#/';
     render();
     window.addEventListener('hashchange', render);
     /* دسترسی‌ها ممکن است عوض شده باشد؛ هنگام برگشتن به تب دوباره بخوان */
     document.addEventListener('visibilitychange', async function () {
       if (document.hidden) return;
-      try { me = await S.getProfile(me.id); await load(); head(); if (!route().support) render(); } catch (e) {}
+      try { if (!PV) me = await S.getProfile(me.id); await load(); if (PV && pvUser) me = pvUser; head(); if (!route().support) render(); } catch (e) {}
     });
   })();
 })();

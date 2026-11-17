@@ -77,6 +77,7 @@
     var pal = document.createElement('div'); pal.appendChild(S.paletteNode());
     return exitItems().concat([
       { sep: true, label: 'رنگ‌بندی سایت' }, { node: pal }, { sep: true },
+      { icon: 'eye', label: 'دیدن پنل کاربر (پیش‌نمایش)', onClick: function () { location.href = 'user-dashboard.html?preview=all'; } },
       { icon: 'phone', label: 'تماس با پشتیبانی', onClick: function () { S.supportModal('call'); } },
       { sep: true },
       { icon: 'logout', label: 'خروج از حساب', danger: true, onClick: function () { S.signOut(); } }

@@ -407,3 +407,10 @@ html.light .toast.success{color:#0f8f61}
 .pal-custom.on{border-style:solid;border-color:var(--accent);color:var(--text)}
 .pal-reset{height:30px;padding:0 10px;border-radius:9px;border:1px solid var(--border);font-size:12px;color:var(--muted)}
 .pal-reset.on{opacity:.5}
+
+.pv-bar{position:relative;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px clamp(14px,4vw,40px);background:var(--accent);color:var(--accent-ink);font-size:13px}
+.pv-bar span{display:flex;align-items:center;gap:8px}
+.pv-bar .btn{background:rgba(0,0,0,.18);border-color:transparent;color:inherit}
+.pv-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pv-bar select{height:32px;border-radius:9px;border:0;padding:0 10px;background:rgba(0,0,0,.18);color:inherit;font:inherit;font-size:12.5px;max-width:220px}
+.pv-bar select option{color:#111}
