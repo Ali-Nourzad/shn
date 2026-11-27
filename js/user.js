@@ -2,10 +2,27 @@
 (function () {
   'use strict';
   var S = SHN, $ = S.$, sb = S.sb, app = $('app');
-  var me = null, items = [], loaded = false;
+  var me = null, items = [], allItems = [], hidden = {}, loaded = false;
   /* حالت پیش‌نمایش: کارمند با حساب خودش پنل کاربر را می‌بیند (preview=all یا شناسه‌ی یک کاربر) */
   var PV = new URLSearchParams(location.search).get('preview'), pvUser = null;
 
+  /* مخفی‌های شخصی کاربر: هر آیتمی که خودش یا یکی از پدرانش مخفی شده باشد دیده نمی‌شود */
+  function isHiddenIn(list, id) {
+    var map = {}; list.forEach(function (x) { map[x.id] = x; });
+    for (var n = map[id], g = 0; n && g++ < 30; n = n.parent_id ? map[n.parent_id] : null) if (hidden[n.id]) return true;
+    return false;
+  }
+  function applyHidden() {
+    var map = {}; allItems.forEach(function (x) { map[x.id] = x; });
+    var memo = {};
+    function bad(x) {
+      if (memo[x.id] !== undefined) return memo[x.id];
+      var r = !!hidden[x.id] || (x.parent_id && map[x.parent_id] ? bad(map[x.parent_id]) : false);
+      return (memo[x.id] = r);
+    }
+    items = allItems.filter(function (x) { return !bad(x); });
+  }
+  var byAll = function (id) { return allItems.find(function (x) { return x.id === id; }); };
   var byId = function (id) { return items.find(function (x) { return x.id === id; }); };
   var kids = function (id) { return items.filter(function (x) { return x.parent_id === id; }).sort(S.cmpPages); };
   var roots = function () { return items.filter(function (x) { return !x.parent_id; }).sort(function (a, b) { return a.sort - b.sort; }); };
@@ -34,6 +51,15 @@
         return true;
       });
     }
+    allItems = items; hidden = {};
+    try {
+      var uid = PV ? (PV === 'all' ? null : PV) : (me && me.id);
+      if (uid) {
+        var hr = await sb.from('user_hidden').select('page_id').eq('user_id', uid);
+        (hr.data || []).forEach(function (x) { hidden[x.page_id] = true; });
+      }
+    } catch (e) { /* جدول هنوز ساخته نشده: بدون مخفی‌سازی ادامه بده */ }
+    applyHidden();
   }
 
   function route() {
@@ -64,6 +90,13 @@
       return;
     }
     S.chat.unmount();
+    if (r.id && !cur && byAll(r.id) && isHiddenIn(allItems, r.id)) {
+      app.innerHTML = '<div class="empty fade">' + ic('eye-off') + 'این مورد را برای خودتان مخفی کرده‌اید.<br>' +
+        (PV ? '' : '<button class="btn primary" id="unhideBtn" style="margin-top:14px" type="button">' + ic('eye') + '<span>دوباره نشان بده</span></button> ') +
+        '<a class="btn" style="margin-top:14px" href="#/">بازگشت به خانه</a></div>';
+      var ub = $('unhideBtn'); if (ub) ub.onclick = function () { unhideChain(r.id); };
+      return;
+    }
     if (r.id && !cur) {
       app.innerHTML = '<div class="empty fade">' + ic('lock') + 'این صفحه وجود ندارد یا دسترسی شما به آن بسته شده است.<br><a class="btn primary" style="margin-top:14px" href="#/">بازگشت به خانه</a></div>';
       return;
@@ -95,6 +128,7 @@
         var el = document.createElement('button'); el.type = 'button'; el.className = 'item item-open fade'; el.setAttribute('style', hueStyle(hueOf(it.root_id)));
         el.innerHTML = '<div class="item-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</div><div class="item-main"><h3>' + (it.num !== null && it.num !== undefined ? '<span class="num">' + S.toFa(it.num) + '</span>' : '') + S.esc(it.title) + '</h3><p>' + S.esc(pathTitle(it)) + ' · ' + S.esc(S.KIND[it.kind]) + '</p></div><span class="item-go">' + ic('forward') + '</span>';
         el.onclick = function () { location.hash = '#/p/' + (it.kind === 'page' ? it.id : it.parent_id); };
+        addHideBtn(el, it);
         box.appendChild(el);
       });
       return;
@@ -109,13 +143,14 @@
         t.innerHTML = (pimg ? '<img class="tile-img" alt="" loading="lazy" src="' + S.esc(pimg) + '">' : '<div class="tile-ic">' + ic(p.icon || 'folder') + '</div>') + '<h3>' + S.esc(p.title) + '</h3>' + (p.body ? '<p>' + S.esc(p.body) + '</p>' : '') +
           '<div class="meta"><span>' + S.toFa(kids(p.id).length) + ' مورد</span></div>';
         t.onclick = function () { location.hash = '#/p/' + p.id; };
+        addHideBtn(t, p);
         box.appendChild(t);
       });
     } else {
       var allNum = list.length > 5 && list.every(function (x) { return x.num !== null && x.num !== undefined; });
       box.className = 'items' + (allNum ? ' compact' : '') + (list.filter(function (x) { return x.kind === 'card' || x.kind === 'page'; }).length >= 2 ? ' mosaic' : '');
       box.setAttribute('style', hueStyle(hueOf(cur.root_id || cur.id)));
-      list.forEach(function (it) { var el = S.renderItem(it, function (x) { location.hash = '#/p/' + x.id; }); el.classList.add('fade'); box.appendChild(el); });
+      list.forEach(function (it) { var el = S.renderItem(it, function (x) { location.hash = '#/p/' + x.id; }); el.classList.add('fade'); addHideBtn(el, it); box.appendChild(el); });
     }
     }
     renderList();
@@ -141,6 +176,7 @@
       out.push({ sep: true });
     }
     if (!PV) out.push({ icon: 'user', label: 'حساب من', onClick: profileModal });
+    if (!PV) out.push({ icon: 'sliders', label: 'شخصی‌سازی صفحه من', onClick: customizeModal });
     out.push({ sep: true, label: 'رنگ‌بندی سایت' }, { node: pal }, { sep: true });
     if (PV) { out.push({ icon: 'back', label: 'بازگشت به پنل کارمند', onClick: leavePreview }); return out; }
     out.push({ icon: 'phone', label: 'تماس با پشتیبانی', onClick: function () { S.supportModal('call'); } });
@@ -170,6 +206,132 @@
       ]
     });
   }
+  /* ================= شخصی‌سازی صفحه من ================= */
+  var saving = false;
+  async function saveHidden(map) {
+    var ids = Object.keys(map).filter(function (k) { return map[k]; });
+    var r = await sb.rpc('set_my_hidden', { p_ids: ids });
+    if (r.error) throw r.error;
+    hidden = {}; ids.forEach(function (k) { hidden[k] = true; });
+    applyHidden();
+  }
+  function errText(e) {
+    var m = String((e && e.message) || e || '');
+    return /set_my_hidden|user_hidden|schema cache|does not exist|PGRST202/i.test(m)
+      ? 'قابلیت شخصی‌سازی هنوز فعال نشده است (فایل supabase/schema.sql را در Supabase اجرا کنید).' : S.errMsg(e);
+  }
+  function snack(msg, undo) {
+    var box = $('toasts');
+    if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+    var t = document.createElement('div'); t.className = 'toast snack';
+    var sp = document.createElement('span'); sp.textContent = msg; t.appendChild(sp);
+    if (undo) { var b = document.createElement('button'); b.type = 'button'; b.className = 'snack-undo'; b.textContent = 'برگردان'; b.onclick = function () { t.remove(); undo(); }; t.appendChild(b); }
+    box.appendChild(t); setTimeout(function () { t.remove(); }, 6500);
+  }
+  function addHideBtn(el, it) {
+    if (PV) return;
+    var b = document.createElement('span'); b.className = 'hide-x'; b.setAttribute('role', 'button'); b.tabIndex = 0;
+    b.title = 'این را به من نشان نده'; b.setAttribute('aria-label', 'این را به من نشان نده'); b.innerHTML = ic('eye-off');
+    var go = async function (e) {
+      e.stopPropagation(); e.preventDefault();
+      if (saving) return; saving = true;
+      var before = Object.assign({}, hidden), next = Object.assign({}, hidden); next[it.id] = true;
+      try { await saveHidden(next); render(); snack('«' + (it.title || (it.num != null ? S.toFa(it.num) : 'مورد')) + '» مخفی شد.', async function () { try { await saveHidden(before); render(); } catch (x) { S.toast(errText(x), 'error'); } }); }
+      catch (x) { S.toast(errText(x), 'error'); }
+      saving = false;
+    };
+    b.onclick = go; b.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') go(e); };
+    el.appendChild(b);
+  }
+  async function unhideChain(id) {
+    var next = Object.assign({}, hidden), map = {}; allItems.forEach(function (x) { map[x.id] = x; });
+    for (var n = map[id], g = 0; n && g++ < 30; n = n.parent_id ? map[n.parent_id] : null) delete next[n.id];
+    try { await saveHidden(next); render(); S.toast('دوباره نشان داده می‌شود.', 'success'); } catch (x) { S.toast(errText(x), 'error'); }
+  }
+
+  function customizeModal() {
+    var draft = Object.assign({}, hidden), open = {}, q = '';
+    var w = document.createElement('div'); w.className = 'cust';
+    w.innerHTML = '<p class="muted cust-note">هر چیزی را که نمی‌خواهید ببینید خاموش کنید؛ فقط برای خود شما پنهان می‌شود و هر وقت خواستید دوباره روشنش کنید. مواردی که دسترسی‌شان از طرف کارمند بسته شده اینجا نیستند.</p>' +
+      '<label class="searchbox">' + ic('search') + '<input id="cq" type="search" placeholder="جستجو در بخش‌ها و آیتم‌ها…" autocomplete="off"></label>' +
+      '<div class="cust-sum" id="csum"></div><div class="cust-tree" id="ctree"></div><div class="msg"></div>';
+    var tree = w.querySelector('#ctree'), sum = w.querySelector('#csum');
+    var kidsOf = {}; allItems.forEach(function (x) { var k = x.parent_id || ''; (kidsOf[k] = kidsOf[k] || []).push(x); });
+    Object.keys(kidsOf).forEach(function (k) { kidsOf[k].sort(k === '' ? function (a, b) { return a.sort - b.sort; } : S.cmpPages); });
+    var amap = {}; allItems.forEach(function (x) { amap[x.id] = x; });
+    function hiddenAbove(it) { for (var n = it.parent_id && amap[it.parent_id], g = 0; n && g++ < 30; n = n.parent_id && amap[n.parent_id]) if (draft[n.id]) return true; return false; }
+    function countHiddenUnder(id) { var c = 0, st = (kidsOf[id] || []).slice(); while (st.length) { var x = st.pop(); if (draft[x.id]) c++; (kidsOf[x.id] || []).forEach(function (y) { st.push(y); }); } return c; }
+    function label(it) { return (it.num !== null && it.num !== undefined ? S.toFa(it.num) + (it.title ? ' · ' : '') : '') + (it.title || (it.num == null ? S.KIND[it.kind] : '')); }
+    function row(it, depth, showPath) {
+      var r = document.createElement('div'); var hk = (kidsOf[it.id] || []).length, hid = !!draft[it.id], dim = hiddenAbove(it);
+      r.className = 'cust-row' + (hid ? ' off' : '') + (dim ? ' dim' : ''); r.style.paddingInlineStart = (depth * 18 + 8) + 'px';
+      var ex = document.createElement('button'); ex.type = 'button'; ex.className = 'cust-ex' + (open[it.id] ? ' open' : ''); ex.disabled = !hk || showPath;
+      ex.innerHTML = hk && !showPath ? ic('chevron') : ''; ex.setAttribute('aria-label', 'باز کردن');
+      var cb = document.createElement('label'); cb.className = 'cust-sw';
+      var inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = !hid; inp.setAttribute('aria-label', 'نمایش ' + label(it));
+      cb.appendChild(inp); cb.appendChild(document.createElement('i'));
+      var tx = document.createElement('div'); tx.className = 'cust-tx';
+      var under = hk ? countHiddenUnder(it.id) : 0;
+      tx.innerHTML = '<b>' + S.esc(label(it)) + '</b><small>' + S.esc(S.KIND[it.kind] || '') + (showPath ? ' · ' + S.esc(pathTitle(it)) : '') +
+        (hk ? ' · ' + S.toFa(hk) + ' مورد' : '') + (under ? ' · <span class="cust-hc">' + S.toFa(under) + ' مخفی</span>' : '') + (dim ? ' · با بخش بالاتر مخفی است' : '') + '</small>';
+      r.appendChild(ex); r.appendChild(cb); r.appendChild(tx);
+      inp.onchange = function () { if (inp.checked) delete draft[it.id]; else draft[it.id] = true; draw(); };
+      ex.onclick = function () { open[it.id] = !open[it.id]; draw(); };
+      tx.onclick = function () { if (hk && !showPath) { open[it.id] = !open[it.id]; draw(); } };
+      return r;
+    }
+    function bulk(id) {
+      var bar = document.createElement('div'); bar.className = 'cust-bulk';
+      var a = document.createElement('button'); a.type = 'button'; a.className = 'btn sm'; a.textContent = 'همه را نشان بده';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = 'همه را مخفی کن';
+      a.onclick = function () { (kidsOf[id] || []).forEach(function (x) { delete draft[x.id]; }); draw(); };
+      b.onclick = function () { (kidsOf[id] || []).forEach(function (x) { draft[x.id] = true; }); draw(); };
+      bar.appendChild(a); bar.appendChild(b); return bar;
+    }
+    function walk(id, depth, out) {
+      (kidsOf[id] || []).forEach(function (it) {
+        out.appendChild(row(it, depth, false));
+        if (open[it.id] && (kidsOf[it.id] || []).length) {
+          var holder = document.createElement('div'); holder.className = 'cust-sub'; holder.style.paddingInlineStart = (depth * 18 + 30) + 'px';
+          holder.appendChild(bulk(it.id)); out.appendChild(holder);
+          walk(it.id, depth + 1, out);
+        }
+      });
+    }
+    function draw() {
+      var n = Object.keys(draft).length;
+      sum.innerHTML = n ? '<b>' + S.toFa(n) + '</b> مورد مخفی انتخاب شده است' : 'همه‌چیز نمایش داده می‌شود';
+      tree.innerHTML = '';
+      if (q) {
+        var ql = q.toLowerCase(), hits = allItems.filter(function (x) { return (x.title || '').toLowerCase().indexOf(ql) >= 0 || (x.body || '').toLowerCase().indexOf(ql) >= 0 || (x.num !== null && x.num !== undefined && String(x.num) === S.faDigits(q)); }).slice(0, 80);
+        if (!hits.length) tree.innerHTML = '<div class="empty" style="padding:22px">چیزی پیدا نشد.</div>';
+        hits.forEach(function (x) { tree.appendChild(row(x, 0, true)); });
+        return;
+      }
+      if (!(kidsOf[''] || []).length) { tree.innerHTML = '<div class="empty" style="padding:22px">هنوز چیزی برای شما فعال نشده است.</div>'; return; }
+      walk('', 0, tree);
+    }
+    w.querySelector('#cq').oninput = function (e) { q = e.target.value.trim(); draw(); };
+    draw();
+    S.modal({
+      title: 'شخصی‌سازی صفحه من', wide: true, body: w, actions: [
+        { label: 'ذخیره', cls: 'primary', icon: 'check', onClick: async function (m) {
+          m.setBusy(true);
+          try { await saveHidden(draft); render(); S.toast('تنظیمات صفحه ذخیره شد.', 'success'); m.close(); }
+          catch (e) { m.setBusy(false); var g = w.querySelector('.msg'); g.className = 'msg error'; g.textContent = errText(e); }
+        } },
+        { label: 'نمایش همه', onClick: function () { draft = {}; draw(); } },
+        { label: 'انصراف', cls: 'ghost', onClick: function (m) { m.close(); } }
+      ]
+    });
+  }
+  function mountFab() {
+    if (PV || document.getElementById('custFab')) return;
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'custFab'; b.className = 'cust-fab';
+    b.setAttribute('aria-label', 'شخصی‌سازی صفحه من'); b.innerHTML = ic('plus') + '<span>شخصی‌سازی صفحه</span>';
+    b.onclick = customizeModal; document.body.appendChild(b);
+  }
+
   function leavePreview() { location.href = 'employee_dashboard.html' + (PV && PV !== 'all' ? '#/people' : ''); }
   function previewBar() {
     var b = document.getElementById('pvBar') || document.createElement('div'); b.id = 'pvBar'; b.className = 'pv-bar';
@@ -205,6 +367,7 @@
       S.chat.watch(function (n) { var b = $('navChat'); if (!b) return; b.hidden = !n; b.textContent = S.toFa(n > 99 ? '99+' : n); });
     }
     try { await load(); } catch (e) { return S.fatal(S.errMsg(e)); }
+    if (!PV && me.status !== 'blocked') mountFab();
     if (PV && pvUser) { me = pvUser; head(); previewBar(); }
     if (PV && route().support) location.hash = '#/';
     render();

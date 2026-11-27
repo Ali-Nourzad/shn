@@ -866,3 +866,38 @@ end $$;
 --  کد کارمند اول:  F4Z2-KE9H-T643
 --  اگر در اجرا خطایی دیدید، متن کامل خطا را بفرستید.
 -- ============================================================
+
+-- ---------- ۱۰) شخصی‌سازی پنل توسط خود کاربر (نسخه ۱۹) ----------
+-- کاربر می‌تواند بخش یا آیتمی را برای خودش «مخفی» کند (مثلاً یک جک یا کل کتابخانه).
+-- فقط چیزهایی که دسترسی‌شان باز است قابل ثبت‌اند؛ آنچه کارمند بسته باشد اصلاً دیده نمی‌شود و این جدول آن را باز نمی‌کند.
+create table if not exists public.user_hidden (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  page_id uuid not null references public.pages(id)    on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, page_id)
+);
+alter table public.user_hidden enable row level security;
+drop policy if exists user_hidden_select on public.user_hidden;
+create policy user_hidden_select on public.user_hidden for select
+  using (user_id = auth.uid() or public.is_employee());
+revoke insert, update, delete on public.user_hidden from anon, authenticated;
+grant select on public.user_hidden to authenticated;
+
+-- جایگزینی کل فهرست مخفی‌های کاربر (حداکثر ۵۰۰۰ مورد؛ فقط موردهایی که کاربر اجازه‌ی دیدنشان را دارد)
+create or replace function public.set_my_hidden(p_ids uuid[]) returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if auth.uid() is null then raise exception 'login required'; end if;
+  if not exists (select 1 from public.profiles where id = auth.uid() and status = 'active') then
+    raise exception 'forbidden';
+  end if;
+  if coalesce(array_length(p_ids, 1), 0) > 5000 then raise exception 'too many'; end if;
+  delete from public.user_hidden where user_id = auth.uid();
+  insert into public.user_hidden (user_id, page_id)
+    select distinct auth.uid(), g.id from public.pages g
+     where g.id = any(coalesce(p_ids, '{}')) and public.can_view_page(g.id);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+grant execute on function public.set_my_hidden(uuid[]) to authenticated;

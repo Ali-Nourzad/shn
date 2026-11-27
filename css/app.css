@@ -254,7 +254,7 @@ h1,h2,h3,.logo,.brand>div:last-child,.stat b,.tile h3,.item h3,.modal-head h2,.h
 .btn.primary,.seg button.on,.menu-title{font-weight:500}
 
 /* ---- هیچ نوشته یا کادری نباید از صفحه بیرون بزند: متن به خط بعد می‌رود ---- */
-html,body{max-width:100%;overflow-x:hidden}
+html,body{max-width:100%;overflow-x:clip}
 body *{min-width:0}
 h1,h2,h3,p,li,span,label,a,button,td,summary,.sub,.hint,.msg,.toast,.crumbs,.nm,.em,.prev,.writing,.badge,.lead{overflow-wrap:anywhere;word-break:normal}
 .badge{white-space:normal;max-width:100%;text-align:right}
@@ -414,3 +414,49 @@ html.light .toast.success{color:#0f8f61}
 .pv-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pv-bar select{height:32px;border-radius:9px;border:0;padding:0 10px;background:rgba(0,0,0,.18);color:inherit;font:inherit;font-size:12.5px;max-width:220px}
 .pv-bar select option{color:#111}
+
+/* ===== شخصی‌سازی صفحه‌ی کاربر (نسخه ۱۹) ===== */
+.cust-fab{position:fixed;top:84px;right:16px;z-index:30;display:flex;align-items:center;gap:8px;height:46px;padding:0 15px 0 17px;border-radius:999px;
+  background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:13.5px;box-shadow:0 10px 28px rgba(0,0,0,.4),0 0 0 4px var(--soft);
+  transition:transform .15s,box-shadow .15s}
+.cust-fab:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(0,0,0,.45),0 0 0 5px var(--soft)}
+.cust-fab .i{width:1.35em;height:1.35em}
+@media (max-width:640px){.cust-fab{top:78px;right:12px;width:50px;height:50px;padding:0;justify-content:center}.cust-fab span{display:none}.cust-fab .i{width:1.6em;height:1.6em}}
+
+.tile,.item{position:relative}
+.hide-x{position:absolute;top:10px;left:10px;z-index:3;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--card2);color:var(--muted);
+  border:1px solid var(--border);opacity:.0;transform:scale(.9);transition:.15s;cursor:pointer}
+.tile:hover .hide-x,.item:hover .hide-x,.hide-x:focus-visible{opacity:1;transform:none}
+.hide-x:hover{background:var(--bad);color:#fff;border-color:transparent}
+@media (hover:none){.hide-x{opacity:.8;transform:none;width:30px;height:30px}}
+.item-open .item-go{margin-inline-end:30px}
+
+.snack{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.snack-undo{padding:4px 12px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:12.5px;white-space:nowrap}
+
+.cust{display:grid;gap:12px}
+.cust-note{font-size:13px;line-height:1.95}
+.cust-sum{font-size:13px;color:var(--muted)}
+.cust-sum b{color:var(--accent)}
+.cust-tree{max-height:min(52vh,460px);overflow-y:auto;border:1px solid var(--border);border-radius:14px;background:var(--card2);padding:6px;overscroll-behavior:contain}
+.cust-row{display:flex;align-items:center;gap:10px;padding:8px 8px;border-radius:10px;min-width:0}
+.cust-row:hover{background:var(--soft)}
+.cust-row.off .cust-tx b{text-decoration:line-through;color:var(--muted)}
+.cust-row.dim{opacity:.5}
+.cust-ex{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;color:var(--muted)}
+.cust-ex .i{transition:transform .15s;transform:rotate(90deg)}
+.cust-ex.open .i{transform:rotate(-90deg)}
+.cust-ex:disabled{opacity:.0;cursor:default}
+.cust-sw{position:relative;flex:none;width:42px;height:24px;cursor:pointer}
+.cust-sw input{position:absolute;inset:0;opacity:0;cursor:pointer;z-index:1;width:100%;height:100%}
+.cust-sw i{position:absolute;inset:0;border-radius:999px;background:var(--border);transition:.2s}
+.cust-sw i::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.cust-sw input:checked+i{background:var(--accent)}
+.cust-sw input:checked+i::after{inset-inline-start:21px}
+.cust-sw input:focus-visible+i{outline:2px solid var(--accent);outline-offset:2px}
+.cust-tx{flex:1;min-width:0;cursor:default}
+.cust-tx b{display:block;font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.cust-tx small{display:block;font-size:11.5px;color:var(--muted);line-height:1.6}
+.cust-hc{color:var(--warn)}
+.cust-sub{padding:2px 0 4px}
+.cust-bulk{display:flex;gap:8px;flex-wrap:wrap}
