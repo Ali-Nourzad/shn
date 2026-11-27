@@ -867,37 +867,64 @@ end $$;
 --  اگر در اجرا خطایی دیدید، متن کامل خطا را بفرستید.
 -- ============================================================
 
--- ---------- ۱۰) شخصی‌سازی پنل توسط خود کاربر (نسخه ۱۹) ----------
--- کاربر می‌تواند بخش یا آیتمی را برای خودش «مخفی» کند (مثلاً یک جک یا کل کتابخانه).
--- فقط چیزهایی که دسترسی‌شان باز است قابل ثبت‌اند؛ آنچه کارمند بسته باشد اصلاً دیده نمی‌شود و این جدول آن را باز نمی‌کند.
-create table if not exists public.user_hidden (
+-- ---------- ۱۰) صفحه‌ی شخصی‌سازی‌شده‌ی کاربر: علاقه‌مندی‌ها + تم ذخیره‌شده (نسخه ۲۰) ----------
+-- کاربر با دکمه‌ی قلب بخش/آیتم‌ها را به «صفحه‌ی من» اضافه می‌کند (مثل آیکون‌های گوشی) و ترتیبشان را عوض می‌کند.
+-- فقط چیزهایی که دسترسی‌شان باز است قابل ثبت‌اند؛ اگر کارمند بعداً دسترسی را ببندد، از صفحه‌ی من هم ناپدید می‌شود.
+-- نسخه‌ی ۱۹ جدول user_hidden داشت (مخفی‌سازی)؛ حذف شد.
+drop function if exists public.set_my_hidden(uuid[]);
+drop table if exists public.user_hidden;
+
+create table if not exists public.user_favorites (
   user_id uuid not null references public.profiles(id) on delete cascade,
   page_id uuid not null references public.pages(id)    on delete cascade,
+  sort integer not null default 0,
   created_at timestamptz not null default now(),
   primary key (user_id, page_id)
 );
-alter table public.user_hidden enable row level security;
-drop policy if exists user_hidden_select on public.user_hidden;
-create policy user_hidden_select on public.user_hidden for select
+alter table public.user_favorites enable row level security;
+drop policy if exists user_fav_select on public.user_favorites;
+create policy user_fav_select on public.user_favorites for select
   using (user_id = auth.uid() or public.is_employee());
-revoke insert, update, delete on public.user_hidden from anon, authenticated;
-grant select on public.user_hidden to authenticated;
+revoke insert, update, delete on public.user_favorites from anon, authenticated;
+grant select on public.user_favorites to authenticated;
 
--- جایگزینی کل فهرست مخفی‌های کاربر (حداکثر ۵۰۰۰ مورد؛ فقط موردهایی که کاربر اجازه‌ی دیدنشان را دارد)
-create or replace function public.set_my_hidden(p_ids uuid[]) returns integer
+-- جایگزینی کل فهرست (به ترتیب آرایه). حداکثر ۵۰۰ مورد.
+create or replace function public.set_my_favorites(p_ids uuid[]) returns integer
 language plpgsql security definer set search_path = public as $$
 declare n integer;
 begin
   if auth.uid() is null then raise exception 'login required'; end if;
-  if not exists (select 1 from public.profiles where id = auth.uid() and status = 'active') then
-    raise exception 'forbidden';
-  end if;
-  if coalesce(array_length(p_ids, 1), 0) > 5000 then raise exception 'too many'; end if;
-  delete from public.user_hidden where user_id = auth.uid();
-  insert into public.user_hidden (user_id, page_id)
-    select distinct auth.uid(), g.id from public.pages g
-     where g.id = any(coalesce(p_ids, '{}')) and public.can_view_page(g.id);
+  if not exists (select 1 from public.profiles where id = auth.uid() and status = 'active') then raise exception 'forbidden'; end if;
+  if coalesce(array_length(p_ids, 1), 0) > 500 then raise exception 'too many'; end if;
+  delete from public.user_favorites where user_id = auth.uid();
+  insert into public.user_favorites (user_id, page_id, sort)
+    select auth.uid(), t.id, t.ord::int from unnest(coalesce(p_ids, '{}')) with ordinality as t(id, ord)
+     where public.can_view_page(t.id)
+    on conflict do nothing;
   get diagnostics n = row_count;
   return n;
 end $$;
-grant execute on function public.set_my_hidden(uuid[]) to authenticated;
+grant execute on function public.set_my_favorites(uuid[]) to authenticated;
+
+-- تم (رنگ‌ها) ذخیره‌شده‌ی هر کاربر؛ روی همه‌ی دستگاه‌ها اعمال می‌شود
+create table if not exists public.user_prefs (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  theme jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.user_prefs enable row level security;
+drop policy if exists user_prefs_select on public.user_prefs;
+create policy user_prefs_select on public.user_prefs for select using (user_id = auth.uid());
+revoke insert, update, delete on public.user_prefs from anon, authenticated;
+grant select on public.user_prefs to authenticated;
+
+create or replace function public.set_my_theme(p_theme jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'login required'; end if;
+  if p_theme is not null and (jsonb_typeof(p_theme) <> 'object' or octet_length(p_theme::text) > 2000
+      or not (p_theme ? 'a' and p_theme ? 'b' and p_theme ? 't')) then raise exception 'invalid theme'; end if;
+  insert into public.user_prefs (user_id, theme, updated_at) values (auth.uid(), p_theme, now())
+  on conflict (user_id) do update set theme = excluded.theme, updated_at = now();
+end $$;
+grant execute on function public.set_my_theme(jsonb) to authenticated;

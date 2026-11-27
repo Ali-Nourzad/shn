@@ -419,17 +419,21 @@ html.light .toast.success{color:#0f8f61}
 .cust-fab{position:fixed;top:84px;right:16px;z-index:30;display:flex;align-items:center;gap:8px;height:46px;padding:0 15px 0 17px;border-radius:999px;
   background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:13.5px;box-shadow:0 10px 28px rgba(0,0,0,.4),0 0 0 4px var(--soft);
   transition:transform .15s,box-shadow .15s}
+.cust-fab{text-decoration:none}
+.cust-fab .fab-n{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--accent-ink);color:var(--accent);font-size:12px;font-style:normal;font-weight:800}
 .cust-fab:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(0,0,0,.45),0 0 0 5px var(--soft)}
 .cust-fab .i{width:1.35em;height:1.35em}
 @media (max-width:640px){.cust-fab{top:78px;right:12px;width:50px;height:50px;padding:0;justify-content:center}.cust-fab span{display:none}.cust-fab .i{width:1.6em;height:1.6em}}
 
 .tile,.item{position:relative}
-.hide-x{position:absolute;top:10px;left:10px;z-index:3;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--card2);color:var(--muted);
-  border:1px solid var(--border);opacity:.0;transform:scale(.9);transition:.15s;cursor:pointer}
-.tile:hover .hide-x,.item:hover .hide-x,.hide-x:focus-visible{opacity:1;transform:none}
-.hide-x:hover{background:var(--bad);color:#fff;border-color:transparent}
-@media (hover:none){.hide-x{opacity:.8;transform:none;width:30px;height:30px}}
-.item-open .item-go{margin-inline-end:30px}
+.fav-x{position:absolute;top:10px;left:10px;z-index:3;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--card2);color:var(--muted);
+  border:1px solid var(--border);opacity:0;transform:scale(.9);transition:.15s;cursor:pointer}
+.tile:hover .fav-x,.item:hover .fav-x,.fav-x:focus-visible,.fav-x.on{opacity:1;transform:none}
+.fav-x:hover{color:var(--accent);border-color:var(--accent)}
+.fav-x.on{color:var(--accent);background:var(--soft);border-color:var(--accent)}
+.fav-x.on .i{fill:currentColor}
+@media (hover:none){.fav-x{opacity:.85;transform:none}}
+.item-open .item-go{margin-inline-end:34px}
 
 .snack{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .snack-undo{padding:4px 12px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:12.5px;white-space:nowrap}
@@ -441,8 +445,7 @@ html.light .toast.success{color:#0f8f61}
 .cust-tree{max-height:min(52vh,460px);overflow-y:auto;border:1px solid var(--border);border-radius:14px;background:var(--card2);padding:6px;overscroll-behavior:contain}
 .cust-row{display:flex;align-items:center;gap:10px;padding:8px 8px;border-radius:10px;min-width:0}
 .cust-row:hover{background:var(--soft)}
-.cust-row.off .cust-tx b{text-decoration:line-through;color:var(--muted)}
-.cust-row.dim{opacity:.5}
+.cust-row.off-plain .cust-tx b{color:var(--muted);font-weight:500}
 .cust-ex{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;color:var(--muted)}
 .cust-ex .i{transition:transform .15s;transform:rotate(90deg)}
 .cust-ex.open .i{transform:rotate(-90deg)}
@@ -460,3 +463,40 @@ html.light .toast.success{color:#0f8f61}
 .cust-hc{color:var(--warn)}
 .cust-sub{padding:2px 0 4px}
 .cust-bulk{display:flex;gap:8px;flex-wrap:wrap}
+
+/* صفحه‌ی من: مربع‌های گوشه‌گرد شبیه آیکون برنامه‌های گوشی */
+.mine-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:6px 0 26px}
+.mine-head h1{font-size:30px;line-height:1.3}
+.mine-act{display:flex;gap:8px;flex-wrap:wrap}
+.mine-act .btn.on{background:var(--accent);color:var(--accent-ink)}
+.app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:26px 14px;align-content:start}
+.app{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;min-width:0}
+.app-box{position:relative;width:min(100%,92px)}
+.app-face{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:24%;overflow:hidden;
+  background:linear-gradient(150deg,color-mix(in srgb,var(--accent) 38%,var(--card2)),color-mix(in srgb,var(--accent) 14%,var(--card)));
+  border:1px solid color-mix(in srgb,var(--accent) 30%,var(--border));color:var(--text);
+  box-shadow:0 8px 20px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.14);transition:transform .15s,box-shadow .15s}
+.app-face:hover{transform:translateY(-3px) scale(1.04);box-shadow:0 14px 26px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.18)}
+.app-face:active{transform:scale(.95)}
+.app-face img{width:100%;height:100%;object-fit:cover;display:block}
+.app-ic .i{width:40px;height:40px}
+.app-num{font-family:var(--font-d);font-weight:400;font-size:34px;line-height:1}
+.app-name{max-width:100%;font-size:12.5px;line-height:1.5;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.app.edit .app-face{animation:wob .28s ease-in-out infinite alternate;pointer-events:none}
+.app.drag{opacity:.45}
+@keyframes wob{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}
+@media (prefers-reduced-motion:reduce){.app.edit .app-face{animation:none}}
+.app-rm{position:absolute;top:-8px;inset-inline-end:-8px;z-index:2;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--bad);color:#fff;border:2px solid var(--bg)}
+.app-rm .i{width:14px;height:14px}
+.app-mv{display:flex;gap:6px}
+.app-mv button{display:grid;place-items:center;width:28px;height:24px;border-radius:8px;background:var(--card2);border:1px solid var(--border);color:var(--muted)}
+.app-mv .i{width:14px;height:14px}
+.app-hint{margin-top:22px;text-align:center;font-size:12.5px}
+@media (max-width:480px){.app-grid{grid-template-columns:repeat(4,1fr);gap:22px 8px}.app-ic .i{width:32px;height:32px}.app-num{font-size:28px}}
+
+/* ذخیره‌ی تم */
+.pal-save{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.pal-state{font-size:12.5px;color:var(--muted)}
+.pal-state.ok{color:var(--ok)}.pal-state.warn{color:var(--warn)}
+.pal-btns{display:flex;gap:8px;flex-wrap:wrap}
+.pal-save .btn:disabled{opacity:.45;cursor:not-allowed}

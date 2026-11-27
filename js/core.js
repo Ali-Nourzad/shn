@@ -197,10 +197,30 @@
     try { localStorage.setItem('shn_theme2', JSON.stringify(theme)); } catch (e) {}
     document.querySelectorAll('[data-tcolor]').forEach(function (b) { var k = b.getAttribute('data-tcolor'); b.style.background = cssOf(k); });
     document.querySelectorAll('.pal2').forEach(function (w) { if (w._sync) w._sync(); });
+    document.querySelectorAll('.pal2').forEach(function (w) { if (w._upd) w._upd(); });
   }
   function cssOf(key) {   /* رنگ نمایشی هر بخش برای نقطه‌ها */
     var cs = getComputedStyle(document.documentElement);
     return key === 'a' ? cs.getPropertyValue('--accent') : key === 'b' ? cs.getPropertyValue('--bg') : cs.getPropertyValue('--text');
+  }
+  /* ---------- تم ذخیره‌شده‌ی کاربر (روی سرور) ---------- */
+  var savedTheme = null;   /* JSON تمِ ذخیره‌شده؛ null = هنوز ذخیره نشده */
+  function validTheme(t) { return t && t.a && t.b && t.t && typeof t.a.i === 'number' && typeof t.b.i === 'number' && typeof t.t.i === 'number'; }
+  async function syncTheme(uid) {
+    try {
+      var r = await sb.from('user_prefs').select('theme').eq('user_id', uid).maybeSingle();
+      var t = r && r.data && r.data.theme;
+      if (validTheme(t)) { theme = t; savedTheme = JSON.stringify(t); applyTheme(); }
+    } catch (e) { /* قابلیت هنوز فعال نشده؛ تم محلی می‌ماند */ }
+  }
+  async function saveTheme() {
+    var r = await sb.rpc('set_my_theme', { p_theme: theme });
+    if (r.error) throw r.error;
+    savedTheme = JSON.stringify(theme); applyTheme();
+  }
+  async function restoreSavedTheme() {
+    if (!savedTheme) { theme = JSON.parse(JSON.stringify(DEF)); } else { theme = JSON.parse(savedTheme); }
+    applyTheme();
   }
   applyTheme();
   /* منوی رنگ: سه زبانه (رنگ اصلی/پس‌زمینه/نوشته) با یک پالت مشترک */
@@ -233,6 +253,22 @@
       rs.textContent = cur === 'a' ? 'پیش‌فرض' : 'خودکار';
       rs.classList.toggle('on', cur !== 'a' ? c.i === -1 && !c.hex : c.i === 0 && !c.hex);
     };
+    var sv = document.createElement('div'); sv.className = 'pal-save';
+    sv.innerHTML = '<span class="pal-state"></span><span class="pal-btns"><button type="button" class="btn sm ghost" data-r="undo">برگرد به ذخیره‌شده</button><button type="button" class="btn sm primary" data-r="save">ذخیره به‌عنوان تم من</button></span>';
+    w.appendChild(sv);
+    var stEl = sv.querySelector('.pal-state'), bSave = sv.querySelector('[data-r=save]'), bUndo = sv.querySelector('[data-r=undo]');
+    w._upd = function () {
+      var now = JSON.stringify(theme), dirty = now !== savedTheme;
+      stEl.textContent = savedTheme === null ? (dirty && now !== JSON.stringify(DEF) ? 'تغییرات ذخیره نشده است' : 'هنوز تمی ذخیره نشده') : (dirty ? 'تغییرات ذخیره نشده است' : 'تم شما ذخیره شده است');
+      stEl.className = 'pal-state' + (savedTheme !== null && !dirty ? ' ok' : dirty && now !== JSON.stringify(DEF) ? ' warn' : '');
+      bSave.disabled = !dirty; bUndo.disabled = !dirty;
+    };
+    bSave.onclick = async function () {
+      bSave.disabled = true;
+      try { await saveTheme(); toast('تم شما ذخیره شد و از این به بعد برای همه‌ی صفحه‌ها اعمال می‌شود.', 'success'); }
+      catch (e) { toast(/set_my_theme|user_prefs|schema cache|PGRST202/i.test(String(e && e.message)) ? 'ذخیره‌ی تم هنوز فعال نشده است (فایل supabase/schema.sql را اجرا کنید).' : errMsg(e), 'error'); bSave.disabled = false; }
+    };
+    bUndo.onclick = restoreSavedTheme;
     setTimeout(applyTheme, 0); return w;
   }
 
@@ -318,6 +354,7 @@
       location.replace(p.role === 'employee' ? 'employee_dashboard.html' : 'user-dashboard.html');
       return new Promise(function () {});
     }
+    await syncTheme(s.user.id);
     return { session: s, profile: p };
   }
   function fatal(msg) {
@@ -410,7 +447,7 @@
 
   window.SHN = {
     sb: sb, URL: SUPABASE_URL, KEY: SUPABASE_KEY, connectError: connectError, $: $, esc: esc, toFa: toFa, faDigits: faDigits, errMsg: errMsg, fmtDate: fmtDate,
-    toast: toast, modal: modal, confirmBox: confirmBox, paletteNode: paletteNode, supportModal: supportModal, mountMenu: mountMenu,
+    toast: toast, modal: modal, confirmBox: confirmBox, paletteNode: paletteNode, saveTheme: saveTheme, supportModal: supportModal, mountMenu: mountMenu,
     getSession: getSession, getProfile: getProfile, requireRole: requireRole, signOut: signOut, initials: initials, fullName: fullName, avatarUri: avatarUri, avatarStyle: avatarStyle,
     employeeCreds: employeeCreds, sha256hex: sha256hex, renderItem: renderItem, cmpPages: cmpPages, safeUrl: safeUrl, KIND: KIND, KIND_ICON: KIND_ICON, SUPPORT: SUPPORT, fatal: fatal
   };
