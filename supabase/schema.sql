@@ -867,44 +867,42 @@ end $$;
 --  اگر در اجرا خطایی دیدید، متن کامل خطا را بفرستید.
 -- ============================================================
 
--- ---------- ۱۰) صفحه‌ی شخصی‌سازی‌شده‌ی کاربر: علاقه‌مندی‌ها + تم ذخیره‌شده (نسخه ۲۰) ----------
--- کاربر با دکمه‌ی قلب بخش/آیتم‌ها را به «صفحه‌ی من» اضافه می‌کند (مثل آیکون‌های گوشی) و ترتیبشان را عوض می‌کند.
--- فقط چیزهایی که دسترسی‌شان باز است قابل ثبت‌اند؛ اگر کارمند بعداً دسترسی را ببندد، از صفحه‌ی من هم ناپدید می‌شود.
--- نسخه‌ی ۱۹ جدول user_hidden داشت (مخفی‌سازی)؛ حذف شد.
-drop function if exists public.set_my_hidden(uuid[]);
-drop table if exists public.user_hidden;
+-- ---------- ۱۰) صفحه‌ی من + تم ذخیره‌شده (نسخه ۲۱) ----------
+-- «صفحه‌ی من» نسخه‌ی شخصی همه‌ی سایت است: همه‌چیز هست و کاربر مواردی را که نمی‌خواهد «برمی‌دارد».
+-- فقط چیزهایی که دسترسی‌شان باز است قابل ثبت‌اند؛ این جدول هرگز دسترسی بسته را باز نمی‌کند.
+-- نسخه‌ی ۲۰ جدول user_favorites داشت (فهرست علاقه‌مندی)؛ حذف شد.
+drop function if exists public.set_my_favorites(uuid[]);
+drop table if exists public.user_favorites;
 
-create table if not exists public.user_favorites (
+create table if not exists public.user_hidden (
   user_id uuid not null references public.profiles(id) on delete cascade,
   page_id uuid not null references public.pages(id)    on delete cascade,
-  sort integer not null default 0,
   created_at timestamptz not null default now(),
   primary key (user_id, page_id)
 );
-alter table public.user_favorites enable row level security;
-drop policy if exists user_fav_select on public.user_favorites;
-create policy user_fav_select on public.user_favorites for select
+alter table public.user_hidden enable row level security;
+drop policy if exists user_hidden_select on public.user_hidden;
+create policy user_hidden_select on public.user_hidden for select
   using (user_id = auth.uid() or public.is_employee());
-revoke insert, update, delete on public.user_favorites from anon, authenticated;
-grant select on public.user_favorites to authenticated;
+revoke insert, update, delete on public.user_hidden from anon, authenticated;
+grant select on public.user_hidden to authenticated;
 
--- جایگزینی کل فهرست (به ترتیب آرایه). حداکثر ۵۰۰ مورد.
-create or replace function public.set_my_favorites(p_ids uuid[]) returns integer
+-- جایگزینی کل فهرست برداشته‌شده‌ها (حداکثر ۵۰۰۰ مورد؛ فقط موردهایی که کاربر اجازه‌ی دیدنشان را دارد)
+create or replace function public.set_my_hidden(p_ids uuid[]) returns integer
 language plpgsql security definer set search_path = public as $$
 declare n integer;
 begin
   if auth.uid() is null then raise exception 'login required'; end if;
   if not exists (select 1 from public.profiles where id = auth.uid() and status = 'active') then raise exception 'forbidden'; end if;
-  if coalesce(array_length(p_ids, 1), 0) > 500 then raise exception 'too many'; end if;
-  delete from public.user_favorites where user_id = auth.uid();
-  insert into public.user_favorites (user_id, page_id, sort)
-    select auth.uid(), t.id, t.ord::int from unnest(coalesce(p_ids, '{}')) with ordinality as t(id, ord)
-     where public.can_view_page(t.id)
-    on conflict do nothing;
+  if coalesce(array_length(p_ids, 1), 0) > 5000 then raise exception 'too many'; end if;
+  delete from public.user_hidden where user_id = auth.uid();
+  insert into public.user_hidden (user_id, page_id)
+    select distinct auth.uid(), g.id from public.pages g
+     where g.id = any(coalesce(p_ids, '{}')) and public.can_view_page(g.id);
   get diagnostics n = row_count;
   return n;
 end $$;
-grant execute on function public.set_my_favorites(uuid[]) to authenticated;
+grant execute on function public.set_my_hidden(uuid[]) to authenticated;
 
 -- تم (رنگ‌ها) ذخیره‌شده‌ی هر کاربر؛ روی همه‌ی دستگاه‌ها اعمال می‌شود
 create table if not exists public.user_prefs (

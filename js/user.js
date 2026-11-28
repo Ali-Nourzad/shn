@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var S = SHN, $ = S.$, sb = S.sb, app = $('app');
-  var me = null, items = [], favs = [], loaded = false;
+  var me = null, items = [], hidden = {}, loaded = false;
   /* حالت پیش‌نمایش: کارمند با حساب خودش پنل کاربر را می‌بیند (preview=all یا شناسه‌ی یک کاربر) */
   var PV = new URLSearchParams(location.search).get('preview'), pvUser = null;
 
@@ -34,20 +34,19 @@
         return true;
       });
     }
-    favs = [];
+    hidden = {};
     try {
       var uid = PV ? (PV === 'all' ? null : PV) : (me && me.id);
       if (uid) {
-        var fr = await sb.from('user_favorites').select('page_id,sort').eq('user_id', uid).order('sort', { ascending: true });
-        var seen = {};
-        (fr.data || []).forEach(function (x) { if (byId(x.page_id) && !seen[x.page_id]) { seen[x.page_id] = 1; favs.push(x.page_id); } });
+        var hr = await sb.from('user_hidden').select('page_id').eq('user_id', uid);
+        (hr.data || []).forEach(function (x) { if (byId(x.page_id)) hidden[x.page_id] = true; });
       }
     } catch (e) { /* قابلیت هنوز فعال نشده */ }
   }
 
   function route() {
     if (/^#\/support/.test(location.hash)) return { id: null, support: true };
-    if (/^#\/mine/.test(location.hash)) return { id: null, mine: true };
+    var mm = location.hash.match(/^#\/mine(?:\/p\/(.+))?$/); if (mm) return { id: null, mine: true, mid: mm[1] || null };
     var m = location.hash.match(/^#\/p\/(.+)$/); return m ? { id: m[1] } : { id: null };
   }
 
@@ -74,7 +73,7 @@
       return;
     }
     S.chat.unmount();
-    if (r.mine) { if (PV) { location.hash = '#/'; return; } renderMine(); return; }
+    if (r.mine) { if (PV) { location.hash = '#/'; return; } renderMine(r.mid); return; }
     if (r.id && !cur) {
       app.innerHTML = '<div class="empty fade">' + ic('lock') + 'این صفحه وجود ندارد یا دسترسی شما به آن بسته شده است.<br><a class="btn primary" style="margin-top:14px" href="#/">بازگشت به خانه</a></div>';
       return;
@@ -106,7 +105,6 @@
         var el = document.createElement('button'); el.type = 'button'; el.className = 'item item-open fade'; el.setAttribute('style', hueStyle(hueOf(it.root_id)));
         el.innerHTML = '<div class="item-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</div><div class="item-main"><h3>' + (it.num !== null && it.num !== undefined ? '<span class="num">' + S.toFa(it.num) + '</span>' : '') + S.esc(it.title) + '</h3><p>' + S.esc(pathTitle(it)) + ' · ' + S.esc(S.KIND[it.kind]) + '</p></div><span class="item-go">' + ic('forward') + '</span>';
         el.onclick = function () { location.hash = '#/p/' + (it.kind === 'page' ? it.id : it.parent_id); };
-        addFavBtn(el, it);
         box.appendChild(el);
       });
       return;
@@ -121,14 +119,13 @@
         t.innerHTML = (pimg ? '<img class="tile-img" alt="" loading="lazy" src="' + S.esc(pimg) + '">' : '<div class="tile-ic">' + ic(p.icon || 'folder') + '</div>') + '<h3>' + S.esc(p.title) + '</h3>' + (p.body ? '<p>' + S.esc(p.body) + '</p>' : '') +
           '<div class="meta"><span>' + S.toFa(kids(p.id).length) + ' مورد</span></div>';
         t.onclick = function () { location.hash = '#/p/' + p.id; };
-        addFavBtn(t, p);
         box.appendChild(t);
       });
     } else {
       var allNum = list.length > 5 && list.every(function (x) { return x.num !== null && x.num !== undefined; });
       box.className = 'items' + (allNum ? ' compact' : '') + (list.filter(function (x) { return x.kind === 'card' || x.kind === 'page'; }).length >= 2 ? ' mosaic' : '');
       box.setAttribute('style', hueStyle(hueOf(cur.root_id || cur.id)));
-      list.forEach(function (it) { var el = S.renderItem(it, function (x) { location.hash = '#/p/' + x.id; }); el.classList.add('fade'); addFavBtn(el, it); box.appendChild(el); });
+      list.forEach(function (it) { var el = S.renderItem(it, function (x) { location.hash = '#/p/' + x.id; }); el.classList.add('fade'); box.appendChild(el); });
     }
     }
     renderList();
@@ -146,6 +143,7 @@
   function menuItems() {
     var pal = document.createElement('div'); pal.appendChild(S.paletteNode());
     var out = [], cur = route().id && byId(route().id);
+    if (route().mine) { out.push({ icon: 'home', label: 'سایت اصلی', onClick: function () { location.hash = '#/'; } }); out.push({ sep: true }); }
     if (route().support) { out.push({ icon: 'back', label: 'خروج از پشتیبانی', onClick: function () { location.hash = '#/'; } }); out.push({ sep: true }); }
     if (cur) {
       var path = chain(cur.id);
@@ -154,7 +152,7 @@
       out.push({ sep: true });
     }
     if (!PV) out.push({ icon: 'user', label: 'حساب من', onClick: profileModal });
-    if (!PV) out.push({ icon: 'heart', label: 'صفحه‌ی من', onClick: function () { location.hash = '#/mine'; } });
+    if (!PV) out.push({ icon: 'grid', label: 'صفحه‌ی من', onClick: function () { location.hash = '#/mine'; } });
     out.push({ sep: true, label: 'رنگ‌بندی سایت' }, { node: pal }, { sep: true });
     if (PV) { out.push({ icon: 'back', label: 'بازگشت به پنل کارمند', onClick: leavePreview }); return out; }
     out.push({ icon: 'phone', label: 'تماس با پشتیبانی', onClick: function () { S.supportModal('call'); } });
@@ -184,19 +182,27 @@
       ]
     });
   }
-  /* ================= صفحه‌ی من (علاقه‌مندی‌ها) ================= */
-  var saving = false, editMode = false;
-  var isFav = function (id) { return favs.indexOf(id) >= 0; };
+  /* ================= صفحه‌ی من =================
+     نسخه‌ی شخصی همه‌ی سایت: همه‌چیز هست و کاربر می‌گوید چه چیزهایی نباشد.
+     صفحه‌ی اصلی دست‌نخورده می‌ماند. */
+  var saving = false;
+  function isGone(id) {
+    var map = {}; items.forEach(function (x) { map[x.id] = x; });
+    for (var n = map[id], g = 0; n && g++ < 30; n = n.parent_id ? map[n.parent_id] : null) if (hidden[n.id]) return true;
+    return false;
+  }
+  var mKids = function (id) { return kids(id).filter(function (x) { return !isGone(x.id); }); };
+  var mRoots = function () { return roots().filter(function (x) { return !isGone(x.id); }); };
   function errText(e) {
     var m = String((e && e.message) || e || '');
-    return /set_my_favorites|user_favorites|schema cache|does not exist|PGRST202/i.test(m)
+    return /set_my_hidden|user_hidden|schema cache|does not exist|PGRST202/i.test(m)
       ? 'صفحه‌ی من هنوز فعال نشده است (فایل supabase/schema.sql را در Supabase اجرا کنید).' : S.errMsg(e);
   }
-  async function saveFavs(list) {
-    var r = await sb.rpc('set_my_favorites', { p_ids: list });
+  async function saveHidden(map) {
+    var ids = Object.keys(map).filter(function (k) { return map[k]; });
+    var r = await sb.rpc('set_my_hidden', { p_ids: ids });
     if (r.error) throw r.error;
-    favs = list.filter(function (id) { return byId(id); });
-    updateFab();
+    hidden = {}; ids.forEach(function (k) { hidden[k] = true; });
   }
   function snack(msg, undo) {
     var box = $('toasts');
@@ -204,123 +210,113 @@
     var t = document.createElement('div'); t.className = 'toast snack';
     var sp = document.createElement('span'); sp.textContent = msg; t.appendChild(sp);
     if (undo) { var b = document.createElement('button'); b.type = 'button'; b.className = 'snack-undo'; b.textContent = 'برگردان'; b.onclick = function () { t.remove(); undo(); }; t.appendChild(b); }
-    box.appendChild(t); setTimeout(function () { t.remove(); }, 5500);
+    box.appendChild(t); setTimeout(function () { t.remove(); }, 6000);
   }
   function itemName(it) { return it.title || (it.num !== null && it.num !== undefined ? S.KIND[it.kind] + ' ' + S.toFa(it.num) : S.KIND[it.kind] || 'مورد'); }
-  async function toggleFav(it, btn) {
-    if (saving) return; saving = true;
-    var before = favs.slice(), was = isFav(it.id), next = was ? favs.filter(function (x) { return x !== it.id; }) : favs.concat([it.id]);
-    try {
-      await saveFavs(next);
-      if (btn) { btn.classList.toggle('on', !was); btn.setAttribute('aria-pressed', String(!was)); btn.title = was ? 'افزودن به صفحه‌ی من' : 'برداشتن از صفحه‌ی من'; }
-      snack(was ? '«' + itemName(it) + '» از صفحه‌ی من برداشته شد.' : '«' + itemName(it) + '» به صفحه‌ی من اضافه شد.', async function () { try { await saveFavs(before); render(); } catch (x) { S.toast(errText(x), 'error'); } });
-    } catch (x) { S.toast(errText(x), 'error'); }
-    saving = false;
-  }
-  function addFavBtn(el, it) {
-    if (PV) return;
-    var b = document.createElement('span'); b.className = 'fav-x' + (isFav(it.id) ? ' on' : ''); b.setAttribute('role', 'button'); b.tabIndex = 0; b.setAttribute('aria-pressed', String(isFav(it.id)));
-    b.title = isFav(it.id) ? 'برداشتن از صفحه‌ی من' : 'افزودن به صفحه‌ی من'; b.setAttribute('aria-label', 'علاقه‌مندی'); b.innerHTML = ic('heart');
-    var go = function (e) { e.stopPropagation(); e.preventDefault(); toggleFav(it, b); };
+  function addHideBtn(el, it) {
+    var b = document.createElement('span'); b.className = 'hide-x'; b.setAttribute('role', 'button'); b.tabIndex = 0;
+    b.title = 'این را از صفحه‌ی من بردار'; b.setAttribute('aria-label', 'این را از صفحه‌ی من بردار'); b.innerHTML = ic('eye-off');
+    var go = async function (e) {
+      e.stopPropagation(); e.preventDefault();
+      if (saving) return; saving = true;
+      var before = Object.assign({}, hidden), next = Object.assign({}, hidden); next[it.id] = true;
+      try { await saveHidden(next); renderMine(route().mid); snack('«' + itemName(it) + '» از صفحه‌ی من برداشته شد.', async function () { try { await saveHidden(before); renderMine(route().mid); } catch (x) { S.toast(errText(x), 'error'); } }); }
+      catch (x) { S.toast(errText(x), 'error'); }
+      saving = false;
+    };
     b.onclick = go; b.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') go(e); };
     el.appendChild(b);
   }
 
-  /* خود صفحه: شبکه‌ی مربع‌های گوشه‌گرد مثل آیکون‌های گوشی */
+  /* مربع گوشه‌گرد شبیه آیکون برنامه‌های گوشی */
   function appTile(it) {
-    var t = document.createElement('div'); t.className = 'app' + (editMode ? ' edit' : ''); t.dataset.id = it.id;
+    var t = document.createElement('div'); t.className = 'app fade'; t.dataset.id = it.id;
     var pic = S.safeUrl(it.image, true), num = it.num !== null && it.num !== undefined;
     var face = pic ? '<img alt="" loading="lazy" src="' + S.esc(pic) + '">' :
-      (num ? '<b class="app-num">' + S.toFa(it.num) + '</b>' : '<span class="app-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</span>');
-    t.innerHTML = '<div class="app-box"><button type="button" class="app-face" aria-label="' + S.esc(itemName(it)) + '">' + face + '</button></div><span class="app-name">' + S.esc(it.title || (num ? S.KIND[it.kind] : S.KIND[it.kind])) + '</span>';
+      (num ? '<b class="app-num">' + S.toFa(num ? it.num : '') + '</b>' : '<span class="app-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</span>');
+    t.innerHTML = '<div class="app-box"><button type="button" class="app-face" aria-label="' + S.esc(itemName(it)) + '">' + face + '</button></div><span class="app-name">' + S.esc(it.title || S.KIND[it.kind]) + '</span>';
     var img = t.querySelector('img'); if (img) img.onerror = function () { img.replaceWith(Object.assign(document.createElement('span'), { className: 'app-ic', innerHTML: ic(it.icon || S.KIND_ICON[it.kind] || 'folder') })); };
-    t.querySelector('.app-face').onclick = function () { if (!editMode) openFav(it); };
-    if (editMode) {
-      var rm = document.createElement('button'); rm.type = 'button'; rm.className = 'app-rm'; rm.setAttribute('aria-label', 'برداشتن'); rm.innerHTML = ic('close');
-      rm.onclick = async function () { try { await saveFavs(favs.filter(function (x) { return x !== it.id; })); renderMine(); } catch (x) { S.toast(errText(x), 'error'); } };
-      var mv = document.createElement('div'); mv.className = 'app-mv';
-      [['forward', -1, 'جلوتر'], ['back', 1, 'عقب‌تر']].forEach(function (d) {
-        var b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', d[2]); b.innerHTML = ic(d[0]);
-        b.onclick = async function () {
-          var i = favs.indexOf(it.id), j = i + d[1]; if (j < 0 || j >= favs.length) return;
-          var n = favs.slice(); n.splice(i, 1); n.splice(j, 0, it.id);
-          try { await saveFavs(n); renderMine(); } catch (x) { S.toast(errText(x), 'error'); }
-        };
-        mv.appendChild(b);
-      });
-      t.querySelector('.app-box').appendChild(rm); t.appendChild(mv);
-      t.draggable = true;
-      t.ondragstart = function (e) { e.dataTransfer.setData('text/plain', it.id); t.classList.add('drag'); };
-      t.ondragend = function () { t.classList.remove('drag'); };
-      t.ondragover = function (e) { e.preventDefault(); };
-      t.ondrop = async function (e) {
-        e.preventDefault(); var from = e.dataTransfer.getData('text/plain'); if (!from || from === it.id) return;
-        var n = favs.filter(function (x) { return x !== from; }); n.splice(n.indexOf(it.id), 0, from);
-        try { await saveFavs(n); renderMine(); } catch (x) { S.toast(errText(x), 'error'); }
-      };
-    }
+    t.querySelector('.app-face').onclick = function () { location.hash = '#/mine/p/' + it.id; };
+    addHideBtn(t.querySelector('.app-box'), it);
     return t;
   }
-  function openFav(it) {
-    if (it.kind === 'page') { location.hash = '#/p/' + it.id; return; }
-    var w = document.createElement('div'); w.appendChild(S.renderItem(it, function (x) { location.hash = '#/p/' + x.id; }));
-    var back = document.createElement('a'); back.className = 'btn sm'; back.style.marginTop = '12px'; back.href = '#/p/' + it.parent_id; back.innerHTML = ic('folder') + '<span>رفتن به جای اصلی</span>';
-    var m = S.modal({ title: itemName(it), body: w, footer: false });
-    back.onclick = function () { m && m.close && m.close(); };
-    w.appendChild(back);
+  function mineCrumbs(path) {
+    var h = '<nav class="crumbs" aria-label="مسیر"><a href="#/mine">' + ic('grid') + ' صفحه‌ی من</a>';
+    path.forEach(function (n, i) { h += ic('forward') + (i === path.length - 1 ? '<span class="cur">' + S.esc(n.title) + '</span>' : '<a href="#/mine/p/' + n.id + '">' + S.esc(n.title) + '</a>'); });
+    return h + '</nav>';
   }
-  function renderMine() {
+  function renderMine(mid) {
     S.chat.unmount();
-    var list = favs.map(byId).filter(Boolean);
-    var h = '<section class="mine-head fade"><div><span class="eyebrow">صفحه‌ی شخصی شما</span><h1>صفحه‌ی من</h1><p class="sub">' +
-      (list.length ? 'میانبر چیزهایی که دوست دارید؛ هر وقت خواستید کم و زیادشان کنید.' : 'هنوز چیزی اضافه نکرده‌اید. روی قلب هر بخش یا آیتم بزنید یا از دکمه‌ی «افزودن» انتخاب کنید.') + '</p></div>' +
-      '<div class="mine-act"><button class="btn primary" id="mAdd" type="button">' + ic('plus') + '<span>افزودن</span></button>' +
-      (list.length ? '<button class="btn' + (editMode ? ' on' : '') + '" id="mEdit" type="button">' + ic(editMode ? 'check' : 'edit') + '<span>' + (editMode ? 'تمام' : 'ویرایش') + '</span></button>' : '') +
-      '<a class="btn ghost" href="#/">' + ic('home') + '<span>خانه</span></a></div></section>';
-    app.innerHTML = h + '<div id="appGrid" class="app-grid fade"></div>' + (editMode ? '<p class="muted app-hint">برای جابه‌جایی بکشید و رها کنید یا از فلش‌ها استفاده کنید.</p>' : '');
-    var g = $('appGrid');
-    if (!list.length) g.innerHTML = '<div class="empty">' + ic('heart') + 'صفحه‌ی من خالی است.</div>';
-    list.forEach(function (it) { g.appendChild(appTile(it)); });
-    $('mAdd').onclick = pickerModal;
-    var e = $('mEdit'); if (e) e.onclick = function () { editMode = !editMode; renderMine(); };
+    var cur = mid ? byId(mid) : null;
+    if (mid && (!cur || isGone(mid))) { location.hash = '#/mine'; return; }
+    var hiddenN = Object.keys(hidden).length;
+    var list = cur ? mKids(cur.id) : mRoots();
+    var head;
+    var acts = '<div class="mine-act"><button class="btn primary" id="mManage" type="button">' + ic('sliders') + '<span>انتخاب موردها' + (hiddenN ? ' · ' + S.toFa(hiddenN) + ' مخفی' : '') + '</span></button>' +
+      '<a class="btn ghost" href="#/">' + ic('home') + '<span>سایت اصلی</span></a></div>';
+    if (!cur) {
+      head = '<section class="mine-head fade"><div><span class="eyebrow">نسخه‌ی شخصی شما</span><h1>صفحه‌ی من</h1><p class="sub">همه‌ی بخش‌ها اینجاست. هر چیزی را که نمی‌خواهید ببینید با دکمه‌ی چشم یا «انتخاب موردها» بردارید؛ سایت اصلی تغییری نمی‌کند.</p></div>' + acts + '</section>';
+    } else {
+      head = mineCrumbs(chain(cur.id)) + '<section class="mine-head fade"><div><h1>' + S.esc(cur.title) + '</h1>' + (cur.body ? '<p class="sub">' + S.esc(cur.body) + '</p>' : '') + '</div>' + acts + '</section>';
+    }
+    app.innerHTML = head + '<div id="mineBody"></div>';
+    var box = $('mineBody');
+    var pages = list.filter(function (x) { return x.kind === 'page'; }), rest = list.filter(function (x) { return x.kind !== 'page'; });
+    if (!list.length) {
+      box.innerHTML = '<div class="empty fade">' + ic('eye-off') + (hiddenN ? 'همه‌ی موردهای اینجا را برداشته‌اید. از «انتخاب موردها» برگردانید.' : (cur ? 'هنوز محتوایی در این صفحه گذاشته نشده است.' : 'هنوز صفحه‌ای برای شما فعال نشده است.')) + '</div>';
+    } else {
+      if (pages.length) {
+        var g = document.createElement('div'); g.className = 'app-grid'; pages.forEach(function (p) { g.appendChild(appTile(p)); }); box.appendChild(g);
+      }
+      if (rest.length) {
+        var allNum = rest.length > 5 && rest.every(function (x) { return x.num !== null && x.num !== undefined; });
+        var il = document.createElement('div');
+        il.className = 'items' + (allNum ? ' compact' : '') + (rest.filter(function (x) { return x.kind === 'card'; }).length >= 2 ? ' mosaic' : '');
+        if (pages.length) il.style.marginTop = '26px';
+        rest.forEach(function (it) { var el = S.renderItem(it, function () {}); el.classList.add('fade'); addHideBtn(el, it); il.appendChild(el); });
+        box.appendChild(il);
+      }
+    }
+    $('mManage').onclick = managerModal;
     window.scrollTo(0, 0); updateFab();
   }
 
-  /* انتخاب چیزهایی که به صفحه‌ی من می‌روند: درخت با کلید */
-  function pickerModal() {
-    var draft = favs.slice(), open = {}, q = '';
+  /* انتخاب موردها: درخت همه‌ی بخش‌ها و آیتم‌ها با کلید روشن/خاموش (روشن = در صفحه‌ی من هست) */
+  function managerModal() {
+    var draft = Object.assign({}, hidden), open = {}, q = '';
     var w = document.createElement('div'); w.className = 'cust';
-    w.innerHTML = '<p class="muted cust-note">هر چیزی را که می‌خواهید در «صفحه‌ی من» باشد روشن کنید. فقط چیزهایی که کارمند برایتان باز کرده اینجا هستند.</p>' +
+    w.innerHTML = '<p class="muted cust-note">همه‌چیز به‌صورت پیش‌فرض در «صفحه‌ی من» هست. هر چیزی را که نمی‌خواهید ببینید خاموش کنید و هر وقت خواستید دوباره روشنش کنید. چیزهایی که دسترسی‌شان از طرف کارمند بسته شده اینجا نیستند.</p>' +
       '<label class="searchbox">' + ic('search') + '<input id="cq" type="search" placeholder="جستجو در بخش‌ها و آیتم‌ها…" autocomplete="off"></label>' +
       '<div class="cust-sum" id="csum"></div><div class="cust-tree" id="ctree"></div><div class="msg"></div>';
     var tree = w.querySelector('#ctree'), sum = w.querySelector('#csum');
     var kidsOf = {}; items.forEach(function (x) { var k = x.parent_id || ''; (kidsOf[k] = kidsOf[k] || []).push(x); });
     Object.keys(kidsOf).forEach(function (k) { kidsOf[k].sort(k === '' ? function (a, b) { return a.sort - b.sort; } : S.cmpPages); });
-    var has = function (id) { return draft.indexOf(id) >= 0; };
-    function set(id, on) { var i = draft.indexOf(id); if (on && i < 0) draft.push(id); if (!on && i >= 0) draft.splice(i, 1); }
+    var amap = {}; items.forEach(function (x) { amap[x.id] = x; });
+    function above(it) { for (var n = it.parent_id && amap[it.parent_id], g = 0; n && g++ < 30; n = n.parent_id && amap[n.parent_id]) if (draft[n.id]) return true; return false; }
+    function under(id) { var c = 0, st = (kidsOf[id] || []).slice(); while (st.length) { var x = st.pop(); if (draft[x.id]) c++; (kidsOf[x.id] || []).forEach(function (y) { st.push(y); }); } return c; }
     function label(it) { return (it.num !== null && it.num !== undefined ? S.toFa(it.num) + (it.title ? ' · ' : '') : '') + (it.title || (it.num == null ? S.KIND[it.kind] : '')); }
     function row(it, depth, showPath) {
-      var r = document.createElement('div'), hk = (kidsOf[it.id] || []).length, on = has(it.id);
-      r.className = 'cust-row' + (on ? '' : ' off-plain'); r.style.paddingInlineStart = (depth * 18 + 8) + 'px';
+      var r = document.createElement('div'), hk = (kidsOf[it.id] || []).length, off = !!draft[it.id], dim = above(it);
+      r.className = 'cust-row' + (off ? ' off' : '') + (dim ? ' dim' : ''); r.style.paddingInlineStart = (depth * 18 + 8) + 'px';
       var ex = document.createElement('button'); ex.type = 'button'; ex.className = 'cust-ex' + (open[it.id] ? ' open' : ''); ex.disabled = !hk || showPath;
       ex.innerHTML = hk && !showPath ? ic('chevron') : ''; ex.setAttribute('aria-label', 'باز کردن');
       var cb = document.createElement('label'); cb.className = 'cust-sw';
-      var inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = on; inp.setAttribute('aria-label', 'افزودن ' + label(it));
+      var inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = !off; inp.setAttribute('aria-label', 'نمایش ' + label(it));
       cb.appendChild(inp); cb.appendChild(document.createElement('i'));
-      var tx = document.createElement('div'); tx.className = 'cust-tx';
-      tx.innerHTML = '<b>' + S.esc(label(it)) + '</b><small>' + S.esc(S.KIND[it.kind] || '') + (showPath ? ' · ' + S.esc(pathTitle(it)) : '') + (hk ? ' · ' + S.toFa(hk) + ' مورد' : '') + '</small>';
+      var tx = document.createElement('div'), u = hk ? under(it.id) : 0; tx.className = 'cust-tx';
+      tx.innerHTML = '<b>' + S.esc(label(it)) + '</b><small>' + S.esc(S.KIND[it.kind] || '') + (showPath ? ' · ' + S.esc(pathTitle(it)) : '') + (hk ? ' · ' + S.toFa(hk) + ' مورد' : '') + (u ? ' · <span class="cust-hc">' + S.toFa(u) + ' برداشته</span>' : '') + (dim ? ' · با بخش بالاتر برداشته شده' : '') + '</small>';
       r.appendChild(ex); r.appendChild(cb); r.appendChild(tx);
-      inp.onchange = function () { set(it.id, inp.checked); draw(); };
+      inp.onchange = function () { if (inp.checked) delete draft[it.id]; else draft[it.id] = true; draw(); };
       ex.onclick = function () { open[it.id] = !open[it.id]; draw(); };
       tx.onclick = function () { if (hk && !showPath) { open[it.id] = !open[it.id]; draw(); } };
       return r;
     }
     function bulk(id) {
       var bar = document.createElement('div'); bar.className = 'cust-bulk';
-      var a = document.createElement('button'); a.type = 'button'; a.className = 'btn sm'; a.textContent = 'همه را اضافه کن';
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = 'هیچ‌کدام';
-      a.onclick = function () { (kidsOf[id] || []).forEach(function (x) { set(x.id, true); }); draw(); };
-      b.onclick = function () { (kidsOf[id] || []).forEach(function (x) { set(x.id, false); }); draw(); };
+      var a = document.createElement('button'); a.type = 'button'; a.className = 'btn sm'; a.textContent = 'همه را نشان بده';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = 'همه را بردار';
+      a.onclick = function () { (kidsOf[id] || []).forEach(function (x) { delete draft[x.id]; }); draw(); };
+      b.onclick = function () { (kidsOf[id] || []).forEach(function (x) { draft[x.id] = true; }); draw(); };
       bar.appendChild(a); bar.appendChild(b); return bar;
     }
     function walk(id, depth, out) {
@@ -333,7 +329,8 @@
       });
     }
     function draw() {
-      sum.innerHTML = draft.length ? '<b>' + S.toFa(draft.length) + '</b> مورد در صفحه‌ی من' : 'هنوز چیزی انتخاب نشده';
+      var n = Object.keys(draft).length;
+      sum.innerHTML = n ? '<b>' + S.toFa(n) + '</b> مورد برداشته شده است' : 'همه‌چیز در صفحه‌ی من هست';
       tree.innerHTML = '';
       if (q) {
         var ql = q.toLowerCase(), hits = items.filter(function (x) { return (x.title || '').toLowerCase().indexOf(ql) >= 0 || (x.body || '').toLowerCase().indexOf(ql) >= 0 || (x.num !== null && x.num !== undefined && String(x.num) === S.faDigits(q)); }).slice(0, 80);
@@ -347,26 +344,25 @@
     w.querySelector('#cq').oninput = function (e) { q = e.target.value.trim(); draw(); };
     draw();
     S.modal({
-      title: 'افزودن به صفحه‌ی من', wide: true, body: w, actions: [
+      title: 'انتخاب موردهای صفحه‌ی من', wide: true, body: w, actions: [
         { label: 'ذخیره', cls: 'primary', icon: 'check', onClick: async function (m) {
           m.setBusy(true);
-          try { await saveFavs(draft); if (route().mine) renderMine(); else render(); S.toast('صفحه‌ی من به‌روز شد.', 'success'); m.close(); }
+          try { await saveHidden(draft); renderMine(route().mid); S.toast('صفحه‌ی من ذخیره شد.', 'success'); m.close(); }
           catch (e) { m.setBusy(false); var g = w.querySelector('.msg'); g.className = 'msg error'; g.textContent = errText(e); }
         } },
+        { label: 'نمایش همه', onClick: function () { draft = {}; draw(); } },
         { label: 'انصراف', cls: 'ghost', onClick: function (m) { m.close(); } }
       ]
     });
   }
 
   function updateFab() {
-    var b = document.getElementById('custFab'); if (!b) return;
-    b.hidden = !!route().mine;
-    var c = b.querySelector('.fab-n'); if (c) { c.hidden = !favs.length; c.textContent = S.toFa(favs.length); }
+    var b = document.getElementById('custFab'); if (b) b.hidden = !!route().mine;
   }
   function mountFab() {
     if (PV || document.getElementById('custFab')) return;
     var b = document.createElement('a'); b.id = 'custFab'; b.className = 'cust-fab'; b.href = '#/mine';
-    b.setAttribute('aria-label', 'صفحه‌ی من'); b.innerHTML = ic('heart') + '<span>صفحه‌ی من</span><em class="fab-n" hidden></em>';
+    b.setAttribute('aria-label', 'صفحه‌ی من'); b.innerHTML = ic('grid') + '<span>صفحه‌ی من</span>';
     document.body.appendChild(b); updateFab();
   }
 
