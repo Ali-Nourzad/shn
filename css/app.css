@@ -555,3 +555,23 @@ html.light .toast.success{color:#0f8f61}
 .rs-item{padding:10px 12px;border-radius:12px;background:var(--soft);border:1px solid var(--border);line-height:2}
 .rs-item small{color:var(--muted);display:block}
 .rs-bar{height:8px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:2px}.rs-bar i{display:block;height:100%;background:var(--accent)}
+
+/* ===== نسخه ۲۴: صفحه‌ی من (آیکون‌های گوشی) + نوار بالای مرتب‌تر در گوشی ===== */
+.app-box{position:relative}
+.app .ed-x{top:-7px;left:auto;inset-inline-end:-7px;height:30px;padding:0 8px}
+.app .ed-x em{display:none}
+.cust-fab{text-decoration:none}
+@media (max-width:640px){
+  .top{padding:8px 12px;gap:8px;flex-wrap:nowrap}
+  .brand{gap:8px;min-width:0;flex:0 0 auto}
+  .brand>div:last-child{display:none}
+  .logo{min-width:44px}
+  .top-nav{flex:1 1 auto;min-width:0;justify-content:center;gap:2px}
+  .top-nav a{padding:0;width:40px;height:40px;justify-content:center;border-radius:12px}
+  .top-actions{flex:0 0 auto;gap:6px}
+  .top-actions .who{display:none}
+  .top-actions .btn:not(.icon){padding:0;width:40px;height:40px;justify-content:center;position:relative}
+  .top-actions .btn:not(.icon) span{display:none}
+  .top-actions .btn.icon{width:40px;height:40px}
+  .top-actions .nbadge{position:absolute;top:-4px;inset-inline-end:-4px}
+}

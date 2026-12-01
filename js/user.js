@@ -47,6 +47,7 @@
 
   function route() {
     if (/^#\/support/.test(location.hash)) return { id: null, support: true };
+    var mm = location.hash.match(/^#\/mine(?:\/p\/(.+))?$/); if (mm) return { id: null, mine: true, mid: mm[1] || null };
     var m = location.hash.match(/^#\/p\/(.+)$/); return m ? { id: m[1] } : { id: null };
   }
 
@@ -73,6 +74,8 @@
       return;
     }
     S.chat.unmount();
+    if (!r.mine && editMode) editMode = false;
+    if (r.mine) { renderMine(r.mid); return; }
     if (r.id && (!cur || !visible(cur))) {
       app.innerHTML = '<div class="empty fade">' + ic('lock') + 'این صفحه وجود ندارد یا دسترسی شما به آن بسته شده است.<br><a class="btn primary" style="margin-top:14px" href="#/">بازگشت به خانه</a></div>';
       return;
@@ -120,14 +123,13 @@
         t.innerHTML = (pimg ? '<img class="tile-img" alt="" loading="lazy" src="' + S.esc(pimg) + '">' : '<div class="tile-ic">' + ic(p.icon || 'folder') + '</div>') + '<h3>' + S.esc(p.title) + '</h3>' + (p.body ? '<p>' + S.esc(p.body) + '</p>' : '') +
           '<div class="meta"><span>' + S.toFa(kids(p.id).filter(visible).length) + ' مورد</span></div>';
         t.onclick = function () { location.hash = '#/p/' + p.id; };
-        decorate(t, p, renderAll);
         box.appendChild(t);
       });
     } else {
       var allNum = list.length > 5 && list.every(function (x) { return x.num !== null && x.num !== undefined; });
       box.className = 'items' + (allNum ? ' compact' : '') + (list.filter(function (x) { return x.kind === 'card' || x.kind === 'page'; }).length >= 2 ? ' mosaic' : '');
       box.setAttribute('style', hueStyle(hueOf(cur.root_id || cur.id)));
-      list.forEach(function (it) { var el = S.renderItem(it, function (x) { location.hash = '#/p/' + x.id; }); el.classList.add('fade'); decorate(el, it, renderAll); box.appendChild(el); });
+      list.forEach(function (it) { var el = S.renderItem(it, function (x) { location.hash = '#/p/' + x.id; }); el.classList.add('fade'); box.appendChild(el); });
     }
     }
     renderList();
@@ -153,7 +155,8 @@
       out.push({ sep: true });
     }
     if (!PV) out.push({ icon: 'user', label: 'حساب من', onClick: profileModal });
-    if (canEdit()) out.push({ icon: 'plus', label: editMode ? 'پایان ویرایش صفحه' : 'ویرایش صفحه (+)', onClick: toggleEdit });
+    if (route().mine) { out.push({ icon: 'home', label: 'سایت اصلی', onClick: function () { location.hash = '#/'; } }); if (canEdit()) out.push({ icon: 'edit', label: editMode ? 'پایان ویرایش' : 'ویرایش صفحه‌ی من', onClick: toggleEdit }); }
+    else out.push({ icon: 'heart', label: 'صفحه‌ی من', onClick: function () { location.hash = '#/mine'; } });
     out.push({ sep: true, label: 'رنگ‌بندی سایت' }, { node: pal }, { sep: true });
     if (PV) { out.push({ icon: 'back', label: 'بازگشت به پنل کارمند', onClick: leavePreview }); return out; }
     out.push({ icon: 'phone', label: 'تماس با پشتیبانی', onClick: function () { S.supportModal('call'); } });
@@ -193,7 +196,7 @@
     for (var n = map[id], g = 0; n && g++ < 30; n = n.parent_id ? map[n.parent_id] : null) if (hidden[n.id]) return true;
     return false;
   }
-  function visible(it) { return editMode || !isGone(it.id); }
+  function visible(it) { return !route().mine || editMode || !isGone(it.id); }
   function canEdit() { return !PV || PV !== 'all'; }
   function errText(e) {
     var m = String((e && e.message) || e || '');
@@ -208,7 +211,7 @@
   }
   function itemName(it) { return it.title || (it.num !== null && it.num !== undefined ? S.KIND[it.kind] + ' ' + S.toFa(it.num) : S.KIND[it.kind] || 'مورد'); }
   /* دکمه‌ی برداشتن/بازگردانی کنار هر مورد (فقط در حالت ویرایش) */
-  function decorate(el, it, redraw) {
+  function decorate(el, it, redraw, host) {
     if (!editMode) return;
     el.classList.add('ed-on');
     var gone = isGone(it.id), own = !!hidden[it.id];
@@ -225,25 +228,80 @@
       saving = false;
     };
     b.onclick = go; b.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') go(e); };
-    el.appendChild(b);
+    (host || el).appendChild(b);
   }
   function editBanner() {
     var n = Object.keys(hidden).length, who = PV && PV !== 'all' ? 'صفحه‌ی «' + S.fullName(pvUser || me) + '»' : 'صفحه‌ی شما';
-    return '<div class="edit-bar fade" role="status"><span>' + ic('sliders') + '<b>حالت ویرایش ' + S.esc(who) + '</b> · با دکمه‌ی «بردار» هر مورد را حذف کنید و با «بازگردان» دوباره نشانش دهید.' + (n ? ' <i>' + S.toFa(n) + ' مورد برداشته شده</i>' : '') + '</span>' +
+    return '<div class="edit-bar fade" role="status"><span>' + ic('sliders') + '<b>حالت ویرایش ' + S.esc(who) + '</b> · با «بردار» هر مورد از صفحه‌ی من برداشته می‌شود و با «بازگردان» دوباره می‌آید؛ سایت اصلی تغییری نمی‌کند.' + (n ? ' <i>' + S.toFa(n) + ' مورد برداشته شده</i>' : '') + '</span>' +
       '<button type="button" class="btn sm primary" id="edDone">' + ic('check') + '<span>پایان</span></button></div>';
   }
-  function toggleEdit() { editMode = !editMode; updateFab(); render(); }
+  function toggleEdit() { if (!route().mine) { location.hash = '#/mine'; return; } editMode = !editMode; renderMine(route().mid); }
+  /* دکمه‌ی بالا-راست: در صفحه‌ی اصلی «قلب» (رفتن به صفحه‌ی من)، در صفحه‌ی من «ویرایش» */
   function updateFab() {
     var b = document.getElementById('custFab'); if (!b) return;
-    b.hidden = !!route().support; b.classList.toggle('on', editMode);
-    b.setAttribute('aria-pressed', editMode ? 'true' : 'false');
-    b.setAttribute('aria-label', editMode ? 'پایان ویرایش صفحه' : 'ویرایش صفحه');
-    b.innerHTML = ic('plus') + '<span>' + (editMode ? 'پایان ویرایش' : 'ویرایش صفحه') + '</span>';
+    var r = route(), mine = !!r.mine;
+    b.hidden = !!r.support || (mine && !canEdit());
+    b.classList.toggle('on', mine && editMode);
+    if (mine) {
+      b.removeAttribute('href'); b.setAttribute('aria-pressed', editMode ? 'true' : 'false');
+      b.setAttribute('aria-label', editMode ? 'پایان ویرایش صفحه‌ی من' : 'ویرایش صفحه‌ی من');
+      b.innerHTML = ic(editMode ? 'close' : 'edit') + '<span>' + (editMode ? 'پایان ویرایش' : 'ویرایش') + '</span>';
+    } else {
+      b.setAttribute('href', '#/mine'); b.removeAttribute('aria-pressed'); b.setAttribute('aria-label', 'صفحه‌ی من');
+      b.innerHTML = ic('heart') + '<span>صفحه‌ی من</span>';
+    }
   }
   function mountFab() {
-    if (!canEdit() || document.getElementById('custFab')) return;
-    var b = document.createElement('button'); b.type = 'button'; b.id = 'custFab'; b.className = 'cust-fab';
-    b.onclick = toggleEdit; document.body.appendChild(b); updateFab();
+    if (document.getElementById('custFab')) return;
+    var b = document.createElement('a'); b.id = 'custFab'; b.className = 'cust-fab';
+    b.onclick = function (e) { if (route().mine) { e.preventDefault(); toggleEdit(); } };
+    document.body.appendChild(b); updateFab();
+  }
+
+  /* ---------- «صفحه‌ی من»: نسخه‌ی شخصی با آیکون‌های گوشه‌گرد شبیه برنامه‌های گوشی ---------- */
+  function appTile(it) {
+    var t = document.createElement('div'); t.className = 'app fade'; t.dataset.id = it.id;
+    var pic = S.safeUrl(it.image, true), num = it.num !== null && it.num !== undefined;
+    var face = pic ? '<img alt="" loading="lazy" src="' + S.esc(pic) + '">' :
+      (num ? '<b class="app-num">' + S.toFa(it.num) + '</b>' : '<span class="app-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</span>');
+    t.innerHTML = '<div class="app-box"><button type="button" class="app-face" aria-label="' + S.esc(itemName(it)) + '">' + face + '</button></div><span class="app-name">' + S.esc(it.title || S.KIND[it.kind]) + '</span>';
+    var img = t.querySelector('img'); if (img) img.onerror = function () { img.replaceWith(Object.assign(document.createElement('span'), { className: 'app-ic', innerHTML: ic(it.icon || S.KIND_ICON[it.kind] || 'folder') })); };
+    t.querySelector('.app-face').onclick = function () { location.hash = '#/mine/p/' + it.id; };
+    decorate(t, it, redrawMine, t.querySelector('.app-box'));
+    return t;
+  }
+  function redrawMine() { var y = window.scrollY; renderMine(route().mid); window.scrollTo(0, y); }
+  function mineCrumbs(path) {
+    var h = '<nav class="crumbs" aria-label="مسیر"><a href="#/mine">' + ic('heart') + ' صفحه‌ی من</a>';
+    path.forEach(function (n, i) { h += ic('forward') + (i === path.length - 1 ? '<span class="cur">' + S.esc(n.title) + '</span>' : '<a href="#/mine/p/' + n.id + '">' + S.esc(n.title) + '</a>'); });
+    return h + '</nav>';
+  }
+  function renderMine(mid) {
+    S.chat.unmount();
+    var cur = mid ? byId(mid) : null;
+    if (mid && (!cur || (!editMode && isGone(mid)))) { location.hash = '#/mine'; return; }
+    var hiddenN = Object.keys(hidden).length, list = (cur ? kids(cur.id) : roots()).filter(visible), head;
+    var acts = '<div class="mine-act"><a class="btn ghost" href="#/">' + ic('home') + '<span>سایت اصلی</span></a></div>';
+    if (!cur) head = '<section class="mine-head fade"><div><span class="eyebrow">نسخه‌ی شخصی شما</span><h1>صفحه‌ی من</h1><p class="sub">هر چیزی که نمی‌خواهید ببینید را با دکمه‌ی «ویرایش» بالا-راست بردارید. سایت اصلی هیچ تغییری نمی‌کند.</p></div>' + acts + '</section>';
+    else head = mineCrumbs(chain(cur.id)) + '<section class="mine-head fade"><div><h1>' + S.esc(cur.title) + '</h1>' + (cur.body ? '<p class="sub">' + S.esc(cur.body) + '</p>' : '') + '</div>' + acts + '</section>';
+    app.innerHTML = (editMode ? editBanner() : '') + head + '<div id="mineBody"></div>';
+    var ed = $('edDone'); if (ed) ed.onclick = toggleEdit;
+    var box = $('mineBody');
+    var pages = list.filter(function (x) { return x.kind === 'page'; }), rest = list.filter(function (x) { return x.kind !== 'page'; });
+    if (!list.length) {
+      box.innerHTML = '<div class="empty fade">' + ic('eye-off') + (hiddenN ? 'همه‌ی موردهای اینجا را برداشته‌اید. با «ویرایش» برشان گردانید.' : (cur ? 'هنوز محتوایی در این صفحه گذاشته نشده است.' : 'هنوز صفحه‌ای برای شما فعال نشده است.')) + '</div>';
+    } else {
+      if (pages.length) { var g = document.createElement('div'); g.className = 'app-grid'; pages.forEach(function (p) { g.appendChild(appTile(p)); }); box.appendChild(g); }
+      if (rest.length) {
+        var allNum = rest.length > 5 && rest.every(function (x) { return x.num !== null && x.num !== undefined; });
+        var il = document.createElement('div');
+        il.className = 'items' + (allNum ? ' compact' : '') + (rest.filter(function (x) { return x.kind === 'card'; }).length >= 2 ? ' mosaic' : '');
+        if (pages.length) il.style.marginTop = '26px';
+        rest.forEach(function (it) { var el = S.renderItem(it, function () {}); el.classList.add('fade'); decorate(el, it, redrawMine); il.appendChild(el); });
+        box.appendChild(il);
+      }
+    }
+    window.scrollTo(0, 0); updateFab();
   }
 
   function leavePreview() { location.href = 'employee_dashboard.html' + (PV && PV !== 'all' ? '#/people' : ''); }
