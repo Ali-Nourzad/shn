@@ -1,7 +1,9 @@
 /* س.ح.ن — هسته‌ی مشترک: اتصال Supabase، ابزارها، تم، پنجره‌ها، منو */
 (function () {
   'use strict';
-  var SUPABASE_URL = 'https://zyziyyhzxsnwzrsubulu.supabase.co';
+  /* روی *.vercel.app درخواست‌ها از مسیر همان سایت (/sb) می‌گذرند تا فیلتر بودن supabase.co مشکلی نسازد (vercel.json) */
+  var SUPABASE_DIRECT = 'https://zyziyyhzxsnwzrsubulu.supabase.co';
+  var SUPABASE_URL = /\.vercel\.app$/i.test(location.hostname) && !/[?&]direct=1/.test(location.search) ? location.origin + '/sb' : SUPABASE_DIRECT;
   var SUPABASE_KEY = 'sb_publishable_RIGsFvG_eSFBmXYAxe8UHA_JQjhVkpR';
   var SUPPORT = ['09122162177', '09122940829'];
 
@@ -449,6 +451,15 @@
   }
 
   window.SHN = {
+    fetchPages: async function () {   /* سقف ۱۰۰۰ ردیفی PostgREST: صفحه‌به‌صفحه می‌خوانیم */
+      var out = [], from = 0, N = 1000;
+      for (;;) {
+        var r = await sb.from('pages').select('*').order('sort', { ascending: true }).order('id', { ascending: true }).range(from, from + N - 1);
+        if (r.error) return r;
+        out = out.concat(r.data || []); if ((r.data || []).length < N) break; from += N;
+      }
+      return { data: out, error: null };
+    },
     sb: sb, URL: SUPABASE_URL, KEY: SUPABASE_KEY, connectError: connectError, $: $, esc: esc, toFa: toFa, faDigits: faDigits, errMsg: errMsg, fmtDate: fmtDate,
     toast: toast, modal: modal, confirmBox: confirmBox, paletteNode: paletteNode, saveTheme: saveTheme, supportModal: supportModal, mountMenu: mountMenu,
     getSession: getSession, getProfile: getProfile, requireRole: requireRole, signOut: signOut, initials: initials, fullName: fullName, avatarUri: avatarUri, avatarStyle: avatarStyle,

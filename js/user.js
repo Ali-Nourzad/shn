@@ -21,7 +21,7 @@
   var query = '';
 
   async function load() {
-    var r = await sb.from('pages').select('*').order('sort', { ascending: true });
+    var r = await S.fetchPages();
     if (r.error) throw r.error;
     items = r.data || []; loaded = true;
     if (PV && PV !== 'all') {

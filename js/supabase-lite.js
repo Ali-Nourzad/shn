@@ -101,6 +101,7 @@
         ilike: function (c, v) { return flt(c, 'ilike', v); },
         in: function (c, arr) { st.filters.push(encodeURIComponent(c) + '=in.(' + arr.map(function (x) { return encodeURIComponent('"' + String(x).replace(/"/g, '\\"') + '"'); }).join(',') + ')'); return api; },
         limit: function (n) { st.limit = n; return api; },
+        range: function (a, b) { st.offset = a; st.limit = b - a + 1; return api; },
         order: function (c, o) { st.order = (st.order ? st.order + ',' : '') + c + '.' + (o && o.ascending === false ? 'desc' : 'asc'); return api; },
         single: function () { st.one = true; return api; },
         maybeSingle: function () { st.maybe = true; return api; },
@@ -113,7 +114,7 @@
         var s = await currentSession(), token = s && s.access_token;
         var q = st.filters.slice();
         var method = 'GET', extra = {}, body;
-        if (st.op === 'select') { q.unshift('select=' + encodeURIComponent(st.cols)); if (st.order) q.push('order=' + st.order); if (st.limit) q.push('limit=' + st.limit); if (st.one) extra.Accept = 'application/vnd.pgrst.object+json'; }
+        if (st.op === 'select') { q.unshift('select=' + encodeURIComponent(st.cols)); if (st.order) q.push('order=' + st.order); if (st.limit) q.push('limit=' + st.limit); if (st.offset) q.push('offset=' + st.offset); if (st.one) extra.Accept = 'application/vnd.pgrst.object+json'; }
         else {
           method = st.op === 'insert' ? 'POST' : st.op === 'update' ? 'PATCH' : 'DELETE';
           extra.Prefer = st.ret ? 'return=representation' : 'return=minimal';

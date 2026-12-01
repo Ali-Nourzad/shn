@@ -6,7 +6,7 @@
 
   /* ---------- دسترسی به داده ---------- */
   E.loadPages = async function () {
-    var r = await sb.from('pages').select('*').order('sort', { ascending: true });
+    var r = await S.fetchPages();
     if (r.error) throw r.error;
     E.pages = r.data || []; return E.pages;
   };
