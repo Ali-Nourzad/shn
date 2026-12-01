@@ -867,7 +867,7 @@ end $$;
 --  اگر در اجرا خطایی دیدید، متن کامل خطا را بفرستید.
 -- ============================================================
 
--- ---------- ۱۰) صفحه‌ی من + تم ذخیره‌شده (نسخه ۲۱) ----------
+-- ---------- ۱۱) صفحه‌ی من + تم ذخیره‌شده (نسخه ۲۱) ----------
 -- «صفحه‌ی من» نسخه‌ی شخصی همه‌ی سایت است: همه‌چیز هست و کاربر مواردی را که نمی‌خواهد «برمی‌دارد».
 -- فقط چیزهایی که دسترسی‌شان باز است قابل ثبت‌اند؛ این جدول هرگز دسترسی بسته را باز نمی‌کند.
 -- نسخه‌ی ۲۰ جدول user_favorites داشت (فهرست علاقه‌مندی)؛ حذف شد.
@@ -926,3 +926,243 @@ begin
   on conflict (user_id) do update set theme = excluded.theme, updated_at = now();
 end $$;
 grant execute on function public.set_my_theme(jsonb) to authenticated;
+
+-- ---------- ۱۲) نسخه ۲۲: مدیر اصلی پنهان، قالب‌های تازه، حذف کامل پیام ----------
+-- قالب‌های جدید صفحه: ویدیو، معما، یادداشت، سوال، نظرسنجی
+alter table public.pages drop constraint if exists pages_kind_check;
+alter table public.pages add constraint pages_kind_check
+  check (kind in ('page','card','writing','link','dropdown','audio','video','riddle','note','question','survey'));
+
+-- یادداشت‌های کاربران (قالب «یادداشت»): هر کاربر چند یادداشت می‌نویسد؛ کارمندان همه را می‌بینند
+create table if not exists public.user_notes (
+  id uuid primary key default gen_random_uuid(),
+  page_id uuid not null references public.pages(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 5000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists user_notes_page_idx on public.user_notes(page_id, user_id);
+alter table public.user_notes enable row level security;
+drop policy if exists user_notes_select on public.user_notes;
+create policy user_notes_select on public.user_notes for select using (user_id = auth.uid() or public.is_employee());
+revoke insert, update, delete on public.user_notes from anon, authenticated;
+grant select on public.user_notes to authenticated;
+
+create or replace function public.save_note(p_page uuid, p_id uuid, p_body text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare rid uuid;
+begin
+  if auth.uid() is null or not public.can_view_page(p_page)
+     or not exists (select 1 from public.pages where id = p_page and kind = 'note') then raise exception 'forbidden'; end if;
+  if length(trim(coalesce(p_body,''))) = 0 then raise exception 'empty_message'; end if;
+  if p_id is null then
+    insert into public.user_notes (page_id, user_id, body) values (p_page, auth.uid(), trim(p_body)) returning id into rid;
+  else
+    update public.user_notes set body = trim(p_body), updated_at = now() where id = p_id and user_id = auth.uid() and page_id = p_page returning id into rid;
+    if rid is null then raise exception 'forbidden'; end if;
+  end if;
+  return rid;
+end $$;
+create or replace function public.delete_note(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.user_notes where id = p_id and (user_id = auth.uid() or public.is_employee());
+end $$;
+
+-- پاسخ کاربران به «سوال» و «نظرسنجی» (هر کاربر برای هر صفحه یک پاسخ؛ دوباره ثبت‌کردن جایگزین می‌شود)
+create table if not exists public.page_answers (
+  page_id uuid not null references public.pages(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  answer jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (page_id, user_id)
+);
+alter table public.page_answers enable row level security;
+drop policy if exists page_answers_select on public.page_answers;
+create policy page_answers_select on public.page_answers for select using (user_id = auth.uid() or public.is_employee());
+revoke insert, update, delete on public.page_answers from anon, authenticated;
+grant select on public.page_answers to authenticated;
+
+create or replace function public.save_answer(p_page uuid, p_answer jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.can_view_page(p_page)
+     or not exists (select 1 from public.pages where id = p_page and kind in ('question','survey')) then raise exception 'forbidden'; end if;
+  if p_answer is null or octet_length(p_answer::text) > 20000 then raise exception 'too_long'; end if;
+  insert into public.page_answers (page_id, user_id, answer, updated_at) values (p_page, auth.uid(), p_answer, now())
+  on conflict (page_id, user_id) do update set answer = excluded.answer, updated_at = now();
+end $$;
+create or replace function public.delete_answer(p_page uuid) returns void
+language sql security definer set search_path = public as $$
+  delete from public.page_answers where page_id = p_page and user_id = auth.uid();
+$$;
+grant execute on function public.save_note(uuid,uuid,text), public.delete_note(uuid), public.save_answer(uuid,jsonb), public.delete_answer(uuid) to authenticated;
+
+-- ویدیوهای بارگذاری‌شده‌ی کارمندان (باکت عمومی media؛ فقط کارمند می‌نویسد)
+do $$
+begin
+  insert into storage.buckets (id, name, public, file_size_limit) values ('media', 'media', true, 52428800)
+    on conflict (id) do update set public = true, file_size_limit = 52428800;
+  drop policy if exists media_insert on storage.objects;
+  create policy media_insert on storage.objects for insert to authenticated with check (bucket_id = 'media' and public.is_employee());
+  drop policy if exists media_delete on storage.objects;
+  create policy media_delete on storage.objects for delete to authenticated using (bucket_id = 'media' and public.is_employee());
+exception when others then
+  raise notice 'تنظیم Storage ویدیو انجام نشد (در Supabase > Storage یک باکت عمومی به نام media بسازید): %', sqlerrm;
+end $$;
+
+-- مدیریت «صفحه‌ی من» کاربر توسط کارمند
+create or replace function public.admin_set_user_hidden(p_user uuid, p_ids uuid[]) returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if not public.is_employee() then raise exception 'forbidden'; end if;
+  if not exists (select 1 from public.profiles where id = p_user and role = 'user') then raise exception 'not_found'; end if;
+  if coalesce(array_length(p_ids, 1), 0) > 5000 then raise exception 'too many'; end if;
+  delete from public.user_hidden where user_id = p_user;
+  insert into public.user_hidden (user_id, page_id) select distinct p_user, g.id from public.pages g where g.id = any(coalesce(p_ids, '{}'));
+  get diagnostics n = row_count;
+  return n;
+end $$;
+create or replace function public.admin_reset_user_theme(p_user uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_employee() then raise exception 'forbidden'; end if;
+  delete from public.user_prefs where user_id = p_user;
+end $$;
+grant execute on function public.admin_set_user_hidden(uuid,uuid[]), public.admin_reset_user_theme(uuid) to authenticated;
+drop policy if exists user_prefs_select on public.user_prefs;
+create policy user_prefs_select on public.user_prefs for select using (user_id = auth.uid() or public.is_employee());
+
+-- ===== مدیر اصلی (root): جدا از همه‌ی کارمندان، برای کارمندان نامرئی، همه‌ی گفتگوها را می‌بیند =====
+alter table public.profiles add column if not exists is_root boolean not null default false;
+create unique index if not exists profiles_one_root on public.profiles (is_root) where is_root;
+create or replace function public.is_root() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role = 'employee' and status = 'active' and is_root);
+$$;
+-- کارمندان ردیف مدیر اصلی را نمی‌بینند
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles for select
+  using (id = auth.uid() or public.is_root() or (public.is_employee() and not is_root));
+-- مدیر اصلی را فقط خودش می‌تواند تغییر دهد یا حذف کند
+create or replace function public.profiles_guard_root() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.is_root and auth.uid() is not null and auth.uid() <> old.id then raise exception 'forbidden'; end if;
+  if tg_op = 'DELETE' then
+    if old.is_root then raise exception 'owner_protected'; end if;
+    return old;
+  end if;
+  return new;
+end $$;
+drop trigger if exists profiles_a_guard_root_trg on public.profiles;
+create trigger profiles_a_guard_root_trg before update or delete on public.profiles for each row execute function public.profiles_guard_root();
+
+-- کد خودِ مدیر اصلی در فهرست کدها دیده/حذف نمی‌شود
+drop policy if exists codes_all on public.employee_codes;
+create policy codes_all on public.employee_codes for all
+  using (public.is_owner() and user_id <> auth.uid()) with check (public.is_owner() and user_id <> auth.uid());
+
+-- ساخت مدیر اصلی (فقط از SQL Editor): select public.create_root('مدیر اصلی', 'کد-دلخواه-حداقل-۸-کاراکتر');
+-- مدیریت کارمندان و کدها به او منتقل می‌شود.
+create or replace function public.create_root(p_label text, p_code text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare uid uuid;
+begin
+  if exists (select 1 from public.profiles where is_root) then raise exception 'root_exists'; end if;
+  uid := public._create_employee(p_label, p_code, null);
+  update public.profiles set is_owner = false where is_owner;
+  update public.profiles set is_root = true, is_owner = true where id = uid;
+  return uid;
+end $$;
+revoke all on function public.create_root(text, text) from public, anon, authenticated;
+
+-- مدیر اصلی کد ورود خودش را عوض می‌کند (بعد از آن باید دوباره وارد شود)
+create or replace function public.root_set_code(p_code text) returns void
+language plpgsql security definer set search_path = public, auth, extensions as $$
+declare c text := upper(trim(p_code)); em text := public.employee_email(p_code);
+begin
+  if not public.is_root() then raise exception 'forbidden'; end if;
+  if length(c) < 8 then raise exception 'code_too_short'; end if;
+  if exists (select 1 from public.employee_codes where upper(code) = c and user_id <> auth.uid()) or exists (select 1 from auth.users where email = em and id <> auth.uid()) then raise exception 'duplicate key'; end if;
+  update auth.users set email = em, encrypted_password = extensions.crypt('shn:' || c, extensions.gen_salt('bf')), updated_at = now() where id = auth.uid();
+  update auth.identities set identity_data = identity_data || jsonb_build_object('email', em) where user_id = auth.uid() and provider = 'email';
+  update public.profiles set email = em where id = auth.uid();
+  update public.employee_codes set code = c where user_id = auth.uid();
+end $$;
+grant execute on function public.is_root(), public.root_set_code(text) to authenticated;
+
+-- مدیر اصلی همه‌ی گفتگوها را می‌بیند (فقط خواندن؛ نوشتن فقط در گفتگوهایی که عضوشان است یا پشتیبانی)
+create or replace function public.chat_can_write(cid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles me
+    join public.chats c on c.id = cid
+    where me.id = auth.uid() and me.status = 'active'
+      and ( (c.kind = 'support' and (c.owner_id = me.id or me.role = 'employee'))
+         or exists (select 1 from public.chat_members m where m.chat_id = c.id and m.user_id = me.id) )
+  );
+$$;
+create or replace function public.chat_can(cid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.chat_can_write(cid) or (public.is_root() and exists (select 1 from public.chats where id = cid));
+$$;
+drop policy if exists messages_insert on public.messages;
+create policy messages_insert on public.messages for insert
+  with check (sender_id = auth.uid() and public.chat_can_write(chat_id) and not public.chat_locked(chat_id));
+grant execute on function public.chat_can_write(uuid) to authenticated;
+
+drop function if exists public.my_chats();
+create or replace function public.my_chats() returns table (
+  id uuid, kind text, title text, sub text, last_at timestamptz, last_text text, last_sender text,
+  unread bigint, members bigint, peer_id uuid, locked boolean, watch boolean
+) language sql stable security definer set search_path = public as $$
+  with me as (select p.id, p.role, p.is_root from public.profiles p where p.id = auth.uid() and p.status = 'active')
+  select c.id, c.kind,
+    case when c.locked and c.kind <> 'group' then c.title
+         when me.is_root and c.kind = 'direct' and not exists (select 1 from public.chat_members m where m.chat_id = c.id and m.user_id = me.id)
+              then (select string_agg(public.person_name(m.user_id), ' ⇄ ') from public.chat_members m where m.chat_id = c.id)
+         when c.kind = 'support' then (case when me.role = 'employee' then public.person_name(c.owner_id) else 'پشتیبانی' end)
+         when c.kind = 'direct'  then public.person_name((select m.user_id from public.chat_members m where m.chat_id = c.id and m.user_id <> me.id limit 1))
+         else c.title end,
+    case when c.kind = 'support' and me.role = 'employee' then coalesce((select nullif(coalesce(nullif(pp.phone,''), pp.email),'') from public.profiles pp where pp.id = c.owner_id), '')
+         else '' end,
+    c.last_at, c.last_text, c.last_sender,
+    case when public.chat_can_write(c.id) then
+      (select count(*) from public.messages m where m.chat_id = c.id and not m.deleted and m.sender_id is distinct from me.id
+        and m.created_at > coalesce((select r.last_read_at from public.chat_reads r where r.chat_id = c.id and r.user_id = me.id), '-infinity'::timestamptz))
+    else 0 end,
+    case when c.kind = 'group' then (select count(*) from public.chat_members m where m.chat_id = c.id) else 0 end,
+    case when c.kind = 'direct' then (select m.user_id from public.chat_members m where m.chat_id = c.id and m.user_id <> me.id limit 1)
+         when c.kind = 'support' then c.owner_id else null end,
+    c.locked,
+    not public.chat_can_write(c.id)
+  from public.chats c, me
+  where public.chat_can(c.id)
+    and (c.kind <> 'support' or c.last_text <> '' or c.owner_id = me.id)
+  order by c.last_at desc;
+$$;
+grant execute on function public.my_chats() to authenticated;
+
+-- حذف پیام: هیچ اثری نمی‌ماند (فرستنده یا مدیر اصلی). ردیف چند ساعتی به‌صورت «سنگ‌قبر» می‌ماند
+-- تا دستگاه‌های دیگر هم آن را از صفحه پاک کنند، بعد کاملاً از پایگاه داده پاک می‌شود.
+create or replace function public.delete_message(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare m public.messages;
+begin
+  select * into m from public.messages where id = p_id;
+  if not found or (m.sender_id is distinct from auth.uid() and not public.is_root()) then raise exception 'forbidden'; end if;
+  if not public.chat_can(m.chat_id) then raise exception 'forbidden'; end if;
+  update public.messages set deleted = true, body = '', file_path = null, file_name = null, file_size = null,
+         file_mime = null, duration = null, edited = false, reply_to = null, reply_name = null, reply_text = null, fwd_name = null, updated_at = now() where id = p_id;
+  update public.messages set reply_to = null, reply_name = null, reply_text = null, updated_at = now() where reply_to = p_id;
+  if m.file_path is not null and not exists (select 1 from public.messages where file_path = m.file_path) then
+    begin delete from storage.objects where bucket_id = 'chat' and name = m.file_path;
+    exception when others then null; end;
+  end if;
+  delete from public.messages where deleted and updated_at < now() - interval '6 hours';
+  perform public.chat_refresh_last(m.chat_id);
+end $$;
+delete from public.messages where deleted and updated_at < now() - interval '6 hours';

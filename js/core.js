@@ -42,6 +42,7 @@
       [/file_forbidden|file_required/i, 'این فایل قابل ارسال نیست.'],
       [/bucket not found|storage.*not found/i, 'باکت خصوصی «chat» در Supabase > Storage ساخته نشده است (schema.sql را دوباره اجرا کنید).'],
       [/payload too large|exceeded the maximum/i, 'حجم فایل از حد مجاز (۵۰ مگابایت) بیشتر است.'],
+      [/not_found/i, 'مورد پیدا نشد.'],
       [/owner_only/i, 'فقط «مدیر اصلی» می‌تواند این کار را انجام دهد.'],
       [/owner_protected/i, 'مدیر اصلی را نمی‌شود حذف کرد؛ اول مدیریت را به کارمند دیگری بدهید.'],
       [/forbidden/i, 'اجازه‌ی این کار را ندارید.'],
@@ -410,8 +411,8 @@
     if (an !== bn) return an ? 1 : -1;
     return a.sort - b.sort;
   }
-  var KIND = { page: 'صفحه', card: 'کارت', writing: 'نوشته', link: 'دکمه‌ی لینک', dropdown: 'کشویی', audio: 'صوت' };
-  var KIND_ICON = { page: 'folder', card: 'card', writing: 'text', link: 'link', dropdown: 'list', audio: 'mic' };
+  var KIND = { page: 'صفحه', card: 'کارت', writing: 'نوشته', link: 'دکمه‌ی لینک', dropdown: 'کشویی', audio: 'صوت', video: 'ویدیو', riddle: 'معما', note: 'یادداشت', question: 'سوال', survey: 'نظرسنجی' };
+  var KIND_ICON = { page: 'folder', card: 'card', writing: 'text', link: 'link', dropdown: 'list', audio: 'mic', video: 'film', riddle: 'puzzle', note: 'pen', question: 'info', survey: 'list' };
   function renderItem(it, onOpen) {
     var el = document.createElement('article');
     el.className = 'item item-' + it.kind;
@@ -441,6 +442,8 @@
     } else if (it.kind === 'audio') {
       var a = safeUrl(it.media, true);
       el.innerHTML = '<div class="item-main"><h3>' + t + '</h3>' + (b ? '<p>' + b + '</p>' : '') + (a ? '<audio controls preload="none" src="' + esc(a) + '"></audio>' : '<span class="badge muted">فایل صوتی ندارد</span>') + '</div>';
+    } else if (window.SHN_TPL && window.SHN_TPL[it.kind]) {
+      window.SHN_TPL[it.kind](it, el);
     }
     return el;
   }

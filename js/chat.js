@@ -163,14 +163,16 @@
   function renderList() {
     if (!st || !st.staff) return;
     var tabs = [['all', 'همه'], ['support', 'پشتیبانی'], ['group', 'گروه‌ها'], ['direct', 'خصوصی']];
+    if (st.me && st.me.is_root) tabs.push(['watch', 'نظارت']);
     var cnt = { all: 0, support: 0, group: 0, direct: 0 };
-    st.chats.forEach(function (c) { cnt.all += c.unread; cnt[c.kind] += c.unread; });
+    st.chats.forEach(function (c) { if (c.watch) return; cnt.all += c.unread; cnt[c.kind] += c.unread; });
     $('cTabs').innerHTML = tabs.map(function (t) {
       return '<button type="button" data-t="' + t[0] + '" class="' + (st.tab === t[0] ? 'on' : '') + '">' + t[1] + (cnt[t[0]] ? '<span class="n">' + fa(cnt[t[0]]) + '</span>' : '') + '</button>';
     }).join('');
     $('cTabs').querySelectorAll('button').forEach(function (b) { b.onclick = function () { st.tab = b.dataset.t; renderList(); }; });
     var rows = st.chats.filter(function (c) {
-      if (st.tab !== 'all' && c.kind !== st.tab) return false;
+      if (st.tab === 'watch') { if (!c.watch) return false; }
+      else if (c.watch || (st.tab !== 'all' && c.kind !== st.tab)) return false;
       if (st.q && (c.title + ' ' + (c.sub || '') + ' ' + c.last_text).toLowerCase().indexOf(st.q) < 0) return false;
       return true;
     });
@@ -257,6 +259,7 @@
       if (st.cur !== id) return;
       var rows = (r.data || []).reverse();
       st.oldest = rows.length < PAGE;
+      rows = rows.filter(function (x) { return !x.deleted; });
       rows.forEach(function (m) { st.msgs.push(m); st.map[m.id] = m; });
       buildList(); toBottom(false);
       markRead();
@@ -272,7 +275,7 @@
   function renderHead() {
     var h = $('cHead'), c = st.curChat; if (!c) return;
     if (st.selMode) {
-      var n = Object.keys(st.sel).length, mineAll = n > 0 && Object.keys(st.sel).every(function (k) { var m = st.map[k]; return m && m.sender_id === st.me.id && !m.deleted; });
+      var n = Object.keys(st.sel).length, mineAll = n > 0 && Object.keys(st.sel).every(function (k) { var m = st.map[k]; return m && (m.sender_id === st.me.id || st.me.is_root) && !m.deleted; });
       h.innerHTML = '<div class="c-sel-bar"><button class="btn icon ghost" id="sCancel" type="button" aria-label="لغو">' + ic('close') + '</button><b>' + fa(n) + ' پیام انتخاب شد</b>' +
         (st.staff ? '<button class="btn sm" id="sFwd" type="button" ' + (n ? '' : 'disabled') + '>' + ic('share') + '<span>فوروارد</span></button>' : '') +
         '<button class="btn sm danger" id="sDel" type="button" ' + (mineAll ? '' : 'disabled title="فقط پیام‌های خودتان را می‌توانید حذف کنید"') + '>' + ic('trash') + '<span>حذف</span></button></div>';
@@ -455,6 +458,7 @@
       if (r.error || st.cur !== id) { st.loading = false; return; }
       var rows = (r.data || []).reverse();
       if (rows.length < PAGE) st.oldest = true;
+      rows = rows.filter(function (x) { return !x.deleted; });
       var sc = $('cScroll'), before = sc.scrollHeight - sc.scrollTop;
       st.msgs = rows.concat(st.msgs); rows.forEach(function (m) { st.map[m.id] = m; });
       buildList(); sc.scrollTop = sc.scrollHeight - before;
@@ -496,6 +500,10 @@
     var fresh = [], changed = false, theirs = false, reorder = false;
     rows.forEach(function (m) {
       var old = st.map[m.id];
+      if (m.deleted) {   /* پیام حذف‌شده هیچ اثری نمی‌ماند */
+        if (old) { var di = st.msgs.indexOf(old); if (di >= 0) st.msgs.splice(di, 1); delete st.map[m.id]; var dn = st.main.querySelector('.cm[data-id="' + m.id + '"]'); if (dn) dn.remove(); reorder = true; changed = true; }
+        return;
+      }
       if (old) {
         if (old.updated_at === m.updated_at && !old._tmp) return;
         var i = st.msgs.indexOf(old); st.msgs[i] = m; st.map[m.id] = m;
@@ -552,6 +560,7 @@
       var rb = $('cRemove'); if (rb) rb.onclick = removeLocked;
       return;
     }
+    if (st.curChat && st.curChat.watch) { c.innerHTML = '<div class="c-blocked">' + ic('eye') + '<p>نظارت مدیر اصلی: این گفتگو فقط خواندنی است. (حذف پیام از منوی پیام ممکن است.)</p></div>'; return; }
     c.innerHTML =
       '<div id="cCtx"></div><div class="c-tray" id="cTray" hidden></div>' +
       '<div class="c-row2" id="cRow"><button class="c-round" id="cAtt" type="button" aria-label="پیوست فایل" title="پیوست">' + ic('clip') + '</button>' +
@@ -774,7 +783,7 @@
     if (m.file_path) items.push(['download', 'دانلود', function () { urlFor(m.file_path).then(function (u) { window.open(dlUrl(u, m.file_name), '_blank', 'noopener'); }); }]);
     if (mine && !st.curChat.locked) items.push(['edit', 'ویرایش', function () { startEdit(m); }]);
     if (st.staff || mine) items.push(['select', 'انتخاب', function () { enterSelect(m.id); }]);
-    if (mine) items.push(['trash', 'حذف', function () { deleteMsgs([m]); }, true]);
+    if (mine || st.me.is_root) items.push(['trash', 'حذف', function () { deleteMsgs([m]); }, true]);
     var menu = document.createElement('div'); menu.className = 'mmenu';
     items.forEach(function (it) {
       var b = document.createElement('button'); b.type = 'button'; if (it[3]) b.className = 'danger';
@@ -807,15 +816,17 @@
 
   /* ---------- حذف ---------- */
   async function deleteMsgs(list) {
-    list = list.filter(function (m) { return m.sender_id === st.me.id && !m._tmp && !m.deleted; });
+    list = list.filter(function (m) { return (m.sender_id === st.me.id || st.me.is_root) && !m._tmp && !m.deleted; });
     if (!list.length) return;
     var ok = await S.confirmBox(list.length > 1 ? 'این ' + fa(list.length) + ' پیام برای همه حذف شود؟' : 'این پیام برای همه حذف شود؟', { title: 'حذف پیام', danger: true, okText: 'حذف' });
     if (!ok) return;
     for (var i = 0; i < list.length; i++) {
       var r = await sb.rpc('delete_message', { p_id: list[i].id });
       if (r.error) { S.toast(S.errMsg(r.error), 'error'); break; }
-      var m = list[i]; m.deleted = true; m.body = ''; m.file_path = null; m.updated_at = new Date().toISOString(); replaceNode(m);
+      var m = list[i], di = st.msgs.indexOf(m); if (di >= 0) st.msgs.splice(di, 1); delete st.map[m.id];
+      var dn = st.main.querySelector('.cm[data-id="' + m.id + '"]'); if (dn) dn.remove();
     }
+    buildList(); renderHead();
     exitSelect(); pollNow();
   }
 

@@ -77,11 +77,25 @@
     var pal = document.createElement('div'); pal.appendChild(S.paletteNode());
     return exitItems().concat([
       { sep: true, label: 'رنگ‌بندی سایت' }, { node: pal }, { sep: true },
+      ].concat(E.me && E.me.is_root ? [{ icon: 'key', label: 'تغییر کد ورود مدیر اصلی', onClick: rootCode }] : [], [
       { icon: 'eye', label: 'دیدن پنل کاربر (پیش‌نمایش)', onClick: function () { location.href = 'user-dashboard.html?preview=all'; } },
       { icon: 'phone', label: 'تماس با پشتیبانی', onClick: function () { S.supportModal('call'); } },
       { sep: true },
       { icon: 'logout', label: 'خروج از حساب', danger: true, onClick: function () { S.signOut(); } }
-    ]);
+    ]));
+  }
+  function rootCode() {
+    var w = document.createElement('div');
+    w.innerHTML = '<div class="field"><label>کد جدید (حداقل ۸ کاراکتر)</label><input id="rc" class="ltr" autocomplete="off" spellcheck="false"></div><div class="hint">بعد از تغییر باید با کد جدید دوباره وارد شوید. کد را جای امنی نگه دارید.</div><div class="msg"></div>';
+    S.modal({ title: 'تغییر کد مدیر اصلی', body: w, actions: [
+      { label: 'ذخیره', cls: 'primary', icon: 'check', onClick: async function (m) {
+        var v = w.querySelector('#rc').value.trim(), g = w.querySelector('.msg');
+        if (v.length < 8) { g.className = 'msg error'; g.textContent = 'کد باید حداقل ۸ کاراکتر باشد.'; return; }
+        m.setBusy(true); var r = await sb.rpc('root_set_code', { p_code: v }); m.setBusy(false);
+        if (r.error) { g.className = 'msg error'; g.textContent = S.errMsg(r.error); return; }
+        S.toast('کد تغییر کرد. دوباره وارد شوید.', 'success'); m.close(); setTimeout(function () { S.signOut(); }, 900);
+      } },
+      { label: 'انصراف', onClick: function (m) { m.close(); } }] });
   }
 
   /* ---------- پیام‌رسان ---------- */

@@ -81,7 +81,12 @@
     ['writing', 'نوشته', 'متن بلند'],
     ['link', 'دکمه‌ی لینک', 'دکمه‌ای که یک نشانی را باز می‌کند'],
     ['dropdown', 'منوی کشویی', 'فهرستی از گزینه‌ها که باز و بسته می‌شود'],
-    ['audio', 'صوت', 'ضبط با میکروفون یا انتخاب فایل']
+    ['audio', 'صوت', 'ضبط با میکروفون یا انتخاب فایل'],
+    ['video', 'ویدیو', 'بارگذاری فایل ویدیو یا لینک (آپارات، یوتیوب، فایل mp4)'],
+    ['riddle', 'معما', 'صورت معما و جواب؛ جواب اول پنهان است و کاربر با دکمه می‌بیند'],
+    ['note', 'یادداشت', 'کاربر چیزی می‌نویسد و ثبت می‌کند؛ شما همه‌ی یادداشت‌ها را می‌بینید'],
+    ['question', 'سوال', 'یک سوال (نوشتاری یا گزینه‌ای) که کاربران جواب می‌دهند'],
+    ['survey', 'نظرسنجی', 'فرمی با چند سوال: تک‌گزینه‌ای، چندگزینه‌ای، متنی، امتیاز']
   ];
   var MAX_AUDIO = 2.5 * 1024 * 1024;
 
@@ -140,11 +145,11 @@
   /* یک ردیف از محتوای داخل صفحه */
   function row(it, i, list) {
     var el = document.createElement('div'); el.className = 'item ed fade';
-    var prev = it.kind === 'link' ? it.url : it.kind === 'dropdown' ? (it.options || []).join('، ') : it.kind === 'audio' ? (it.media ? 'فایل صوتی ذخیره شده' : 'بدون فایل') : it.body;
+    var prev = it.kind === 'link' ? it.url : it.kind === 'dropdown' ? (it.options || []).join('، ') : it.kind === 'audio' ? (it.media ? 'فایل صوتی ذخیره شده' : 'بدون فایل') : it.kind === 'video' ? (it.media || it.url || 'بدون ویدیو') : it.kind === 'riddle' ? 'جواب: ' + (it.body || '') : it.kind === 'survey' ? S.toFa((it.options || []).length) + ' سوال' : it.body;
     var pic = S.safeUrl(it.image, true);
     el.innerHTML = (pic ? '<img class="item-thumb" alt="" loading="lazy" src="' + S.esc(pic) + '">' : '<div class="item-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</div>') + '<div class="item-main"><div class="kind">' + S.esc(S.KIND[it.kind]) + '</div><h3>' + (it.num !== null && it.num !== undefined ? '<span class="num">' + S.toFa(it.num) + '</span>' : '') + S.esc(it.title) + '</h3>' +
       (prev ? '<div class="prev">' + S.esc(String(prev).slice(0, 140)) + '</div>' : '') + '</div>' +
-      '<div class="tools">' + (it.kind === 'page' ? '<a class="btn sm" href="#/pages/' + it.id + '">' + ic('forward') + '<span>باز کردن</span></a>' : '') +
+      '<div class="tools">' + (it.kind === 'note' || it.kind === 'question' || it.kind === 'survey' ? '<button class="btn sm" data-a="res" type="button">' + ic('list') + '<span>پاسخ‌ها</span></button>' : '') + (it.kind === 'page' ? '<a class="btn sm" href="#/pages/' + it.id + '">' + ic('forward') + '<span>باز کردن</span></a>' : '') +
       (it.num !== null && it.num !== undefined ? '' : '<button class="btn sm icon ghost" data-a="up" aria-label="بالا" type="button">' + ic('up') + '</button><button class="btn sm icon ghost" data-a="down" aria-label="پایین" type="button">' + ic('down') + '</button>') +
       '<button class="btn sm icon" data-a="edit" aria-label="ویرایش" type="button">' + ic('edit') + '</button><button class="btn sm icon danger" data-a="del" aria-label="حذف" type="button">' + ic('trash') + '</button></div>';
     wireRow(el, it, i, list);
@@ -156,6 +161,7 @@
         e.preventDefault(); e.stopPropagation();
         var a = b.dataset.a;
         if (a === 'edit') return editor(it.kind, it, it.parent_id);
+        if (a === 'res') return resultsModal(it);
         if (a === 'del') {
           var extra = it.kind === 'page' && E.kids(it.id).length ? ' تمام محتوای داخل آن هم پاک می‌شود.' : '';
           if (!(await S.confirmBox('«' + it.title + '» حذف شود؟' + extra, { danger: true, okText: 'حذف', title: 'حذف' }))) return;
@@ -169,6 +175,40 @@
         E.render();
       };
     });
+  }
+
+  /* پاسخ‌های کاربران به یادداشت / سوال / نظرسنجی */
+  async function resultsModal(it) {
+    var w = document.createElement('div'); w.className = 'rs-box'; w.innerHTML = '<div class="skel" style="height:60px"></div>';
+    S.modal({ title: 'پاسخ‌ها: ' + (it.title || S.KIND[it.kind]), body: w, wide: true, footer: false });
+    var isNote = it.kind === 'note';
+    var r = await (isNote ? sb.from('user_notes').select('*').eq('page_id', it.id).order('created_at', { ascending: false }) : sb.from('page_answers').select('*').eq('page_id', it.id).order('updated_at', { ascending: false }));
+    if (r.error) { w.innerHTML = '<div class="empty">' + S.esc(S.errMsg(r.error)) + '</div>'; return; }
+    var rows = r.data || [];
+    if (!rows.length) { w.innerHTML = '<div class="empty">' + ic('info') + 'هنوز کسی پاسخی نداده است.</div>'; return; }
+    var pr = await sb.from('profiles').select('id,first_name,last_name,email').in('id', rows.map(function (x) { return x.user_id; })), names = {};
+    (pr.data || []).forEach(function (p) { names[p.id] = S.fullName(p); });
+    var h = '<div class="muted">' + S.toFa(rows.length) + (isNote ? ' یادداشت' : ' پاسخ') + '</div>';
+    var qs = it.kind === 'survey' ? (it.options || []) : [{ q: it.title, t: (it.options || []).length ? 'one' : 'text', o: it.options || [] }];
+    if (!isNote) {
+      qs.forEach(function (q, i) {
+        h += '<div class="rs-item"><b>' + S.toFa(i + 1) + '. ' + S.esc(q.q) + '</b>';
+        if (q.t === 'text') rows.forEach(function (x) { var v = (x.answer || [])[i]; if (v) h += '<small>' + S.esc(names[x.user_id] || 'کاربر') + ': <span style="color:var(--text)">' + S.esc(v) + '</span></small>'; });
+        else {
+          var opts = q.t === 'rate' ? ['۱', '۲', '۳', '۴', '۵'] : (q.o || []), cnt = opts.map(function () { return 0; }), tot = 0;
+          rows.forEach(function (x) { var v = (x.answer || [])[i]; if (v === null || v === undefined) return; tot++; (Array.isArray(v) ? v : [v]).forEach(function (j) { var k = q.t === 'rate' ? j - 1 : j; if (cnt[k] !== undefined) cnt[k]++; }); });
+          opts.forEach(function (o, k) { var pc = tot ? Math.round(cnt[k] * 100 / tot) : 0; h += '<small>' + S.esc(o) + ' — ' + S.toFa(cnt[k]) + ' (' + S.toFa(pc) + '٪)</small><div class="rs-bar"><i style="width:' + pc + '%"></i></div>'; });
+        }
+        h += '</div>';
+      });
+      h += '<div class="muted" style="margin-top:6px">پاسخ هر نفر:</div>';
+      rows.forEach(function (x) {
+        var parts = qs.map(function (q, i) { var v = (x.answer || [])[i]; if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return ''; var t = q.t === 'text' ? v : q.t === 'rate' ? S.toFa(v) : (Array.isArray(v) ? v : [v]).map(function (j) { return (q.o || [])[j]; }).join('، '); return S.toFa(i + 1) + ') ' + t; }).filter(Boolean);
+        h += '<div class="rs-item"><b>' + S.esc(names[x.user_id] || 'کاربر') + '</b><small>' + S.esc(parts.join(' | ')) + '</small></div>'; });
+    } else {
+      rows.forEach(function (x) { h += '<div class="rs-item"><b>' + S.esc(names[x.user_id] || 'کاربر') + '</b><div>' + S.esc(x.body).replace(/\n/g, '<br>') + '</div><small>' + S.fmtDate(x.created_at) + '</small></div>'; });
+    }
+    w.innerHTML = h;
   }
 
   /* انتخاب نوع */
@@ -190,14 +230,19 @@
     var isNew = !item, isRoot = !parentId && (isNew || !item.parent_id);
     var w = document.createElement('div'), media = item ? item.media : '', f = '';
     var tname = isRoot ? 'صفحه' : S.KIND[kind];
-    f += '<div class="field"><label>' + (kind === 'writing' ? 'عنوان نوشته' : 'عنوان') + '</label><input id="eT" maxlength="120" autocomplete="off"></div>';
-    if (kind === 'writing') f += '<div class="field"><label>متن</label><textarea id="eB" style="min-height:200px"></textarea></div>';
+    f += '<div class="field"><label>' + (kind === 'writing' ? 'عنوان نوشته' : kind === 'riddle' ? 'صورت معما' : kind === 'question' ? 'متن سوال' : 'عنوان') + '</label><input id="eT" maxlength="' + (kind === 'riddle' || kind === 'question' ? 400 : 120) + '" autocomplete="off"></div>';
+    if (kind === 'riddle') f += '<div class="field"><label>جواب</label><textarea id="eB" style="min-height:90px"></textarea><div class="hint">جواب اول پنهان است و کاربر با زدن «نمایش جواب» آن را می‌بیند.</div></div>';
+    else if (kind === 'writing') f += '<div class="field"><label>متن</label><textarea id="eB" style="min-height:200px"></textarea></div>';
     else f += '<div class="field"><label>توضیح <span class="muted">(اختیاری)</span></label><textarea id="eB" style="min-height:76px"></textarea></div>';
     if (!isRoot) f += '<div class="field"><label>شماره <span class="muted">(اختیاری)</span></label><input id="eN" inputmode="numeric" autocomplete="off" placeholder="مثلاً ۲۴" style="max-width:160px"><div class="hint">با شماره می‌توانید مثلاً «جک ۲۴» را بسازید؛ آیتم‌های شماره‌دار به ترتیب شماره چیده می‌شوند و عنوانشان می‌تواند خالی باشد.</div></div>';
     if (kind === 'page') f += '<div class="field"><label>آیکون</label><div class="icon-pick" id="eI"></div></div><div id="eImgBox"></div>';
     if (kind === 'card') f += '<div id="eImgBox"></div>';
     if (kind === 'link') f += '<div class="field"><label>نشانی لینک</label><input id="eU" type="url" placeholder="https://..."></div>';
     if (kind === 'dropdown') f += '<div class="field"><label>گزینه‌ها (هر گزینه در یک خط)</label><textarea id="eO" style="min-height:130px"></textarea></div>';
+    if (kind === 'question') f += '<div class="field"><label>گزینه‌ها <span class="muted">(اختیاری، هر گزینه در یک خط)</span></label><textarea id="eO" style="min-height:100px"></textarea><div class="hint">اگر گزینه‌ای ننویسید، کاربر پاسخ را تایپ می‌کند.</div></div>';
+    if (kind === 'video') f += '<div class="field"><label>نشانی ویدیو <span class="muted">(آپارات، یوتیوب یا فایل mp4)</span></label><input id="eU" class="ltr" type="url" placeholder="https://www.aparat.com/v/..."></div>' +
+      '<div class="field"><label>یا فایل ویدیو از دستگاه</label><div class="rec"><label class="btn" style="margin:0;cursor:pointer">' + ic('plus') + '<span>انتخاب فایل ویدیو</span><input type="file" id="vFile" accept="video/*" hidden></label><button type="button" class="btn ghost sm" id="vClear" hidden>برداشتن فایل</button><span id="vSt" class="muted" style="font-size:12px"></span></div><div class="hint">حداکثر ۵۰ مگابایت. ویدیوی بزرگ‌تر را در آپارات بارگذاری و لینکش را بگذارید.</div></div>';
+    if (kind === 'survey') f += '<div class="field"><label>سوال‌های نظرسنجی</label><div id="qList"></div><button type="button" class="btn sm" id="qAdd">' + ic('plus') + '<span>افزودن سوال</span></button></div>';
     if (kind === 'audio') f += '<div class="field"><label>فایل صوتی</label><div class="rec"><button type="button" class="btn" id="rStart">' + ic('rec') + '<span>شروع ضبط</span></button><button type="button" class="btn" id="rStop" disabled>' + ic('stop') + '<span>پایان</span></button>' +
       '<label class="btn" style="margin:0;cursor:pointer">' + ic('plus') + '<span>انتخاب فایل</span><input type="file" id="rFile" accept="audio/*" hidden></label><span id="rSt" class="muted" style="font-size:12px"></span></div><audio id="rPrev" controls hidden style="width:100%"></audio>' +
       '<div class="hint">حداکثر حدود ۲٫۵ مگابایت (چند دقیقه صدا).</div></div>';
@@ -211,12 +256,53 @@
     if (item) {
       $$('#eT').value = item.title; $$('#eB').value = item.body || '';
       if ($$('#eU')) $$('#eU').value = item.url || '';
-      if ($$('#eO')) $$('#eO').value = (item.options || []).join('\n');
+      if ($$('#eO') && kind !== 'survey') $$('#eO').value = (item.options || []).join('\n');
     }
     if (kind === 'page') {
       var pick = $$('#eI');
       var draw = function () { pick.innerHTML = ''; PICK.forEach(function (n) { var b = document.createElement('button'); b.type = 'button'; b.className = n === icon ? 'on' : ''; b.innerHTML = ic(n); b.setAttribute('aria-label', n); b.onclick = function () { icon = n; draw(); }; pick.appendChild(b); }); };
       draw();
+    }
+    var survey = (item && Array.isArray(item.options) && kind === 'survey') ? item.options.map(function (q) { return { q: q.q, t: q.t, o: (q.o || []).slice() }; }) : [{ q: '', t: 'one', o: ['', ''] }];
+    if (kind === 'survey') wireSurvey();
+    function wireSurvey() {
+      var box = $$('#qList');
+      function draw() {
+        box.innerHTML = '';
+        survey.forEach(function (q, i) {
+          var d = document.createElement('div'); d.className = 'qb';
+          d.innerHTML = '<div class="qb-top"><b>' + S.toFa(i + 1) + '</b><input maxlength="300" placeholder="متن سوال" value="' + S.esc(q.q) + '"><select aria-label="نوع">' +
+            Object.keys(S.QTYPES).map(function (k) { return '<option value="' + k + '"' + (k === q.t ? ' selected' : '') + '>' + S.QTYPES[k] + '</option>'; }).join('') + '</select>' +
+            '<button type="button" class="btn sm icon danger" aria-label="حذف سوال">' + ic('trash') + '</button></div>' +
+            (q.t === 'one' || q.t === 'many' ? '<textarea style="min-height:84px" placeholder="گزینه‌ها (هر گزینه در یک خط)">' + S.esc((q.o || []).join('\n')) + '</textarea>' : '');
+          d.querySelector('input').oninput = function () { q.q = this.value; };
+          d.querySelector('select').onchange = function () { q.t = this.value; if ((q.t === 'one' || q.t === 'many') && !(q.o || []).length) q.o = ['', '']; draw(); };
+          var ta = d.querySelector('textarea'); if (ta) ta.oninput = function () { q.o = this.value.split('\n'); };
+          d.querySelector('button').onclick = function () { survey.splice(i, 1); if (!survey.length) survey.push({ q: '', t: 'one', o: ['', ''] }); draw(); };
+          box.appendChild(d);
+        });
+      }
+      $$('#qAdd').onclick = function () { survey.push({ q: '', t: 'one', o: ['', ''] }); draw(); };
+      draw();
+    }
+    if (kind === 'video') wireVideo();
+    function wireVideo() {
+      var st = $$('#vSt'), clr = $$('#vClear');
+      if (item && item.media) { st.textContent = 'فایل ویدیو ذخیره شده است.'; clr.hidden = false; }
+      clr.onclick = function () { media = ''; clr.hidden = true; st.textContent = 'فایل برداشته شد.'; };
+      $$('#vFile').onchange = async function () {
+        var f = this.files[0]; if (!f) return; this.value = '';
+        if (!/^video\//.test(f.type)) { st.textContent = 'فقط فایل ویدیویی انتخاب کنید.'; return; }
+        if (f.size > 50 * 1024 * 1024) { st.textContent = 'حجم ویدیو بیش از ۵۰ مگابایت است؛ در آپارات بارگذاری کنید و لینکش را بگذارید.'; return; }
+        var ext = (f.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'mp4';
+        var path = 'v/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+        st.textContent = 'در حال بارگذاری…';
+        try {
+          var up = await sb.storage.from('media').upload(path, f, { onProgress: function (p) { st.textContent = 'در حال بارگذاری… ' + S.toFa(Math.round(p * 100)) + '٪'; } });
+          if (up && up.error) throw up.error;
+          media = S.URL + '/storage/v1/object/public/media/' + path; st.textContent = 'ویدیو بارگذاری شد.'; clr.hidden = false;
+        } catch (e) { st.textContent = /bucket/i.test(String(e && e.message)) ? 'باکت عمومی «media» ساخته نشده است (schema.sql را اجرا کنید).' : S.errMsg(e); }
+      };
     }
     if (kind === 'audio') wireAudio();
     function wireAudio() {
@@ -254,11 +340,26 @@
         if (num !== null && E.kids(parentId).some(function (k) { return k.num === num && (!item || k.id !== item.id); })) return err('شماره‌ی ' + S.toFa(num) + ' در این صفحه قبلاً استفاده شده است.');
       }
       if (!title && num === null) return err('عنوان یا شماره را وارد کنید.');
+      if ((kind === 'riddle' || kind === 'question') && !title) return err(kind === 'riddle' ? 'صورت معما را بنویسید.' : 'متن سوال را بنویسید.');
+      if (kind === 'riddle' && !$$('#eB').value.trim()) return err('جواب معما را بنویسید.');
       var row = { title: title, body: $$('#eB').value.trim() };
       if ($$('#eN')) row.num = num;
       if (kind === 'page') row.icon = icon;
       if (imgPick) { if (!imgPick.valid()) return err('نشانی تصویر باید با http یا https شروع شود.'); row.image = imgPick.get(); }
       if (kind === 'link') { var u = $$('#eU').value.trim(); if (!S.safeUrl(u)) return err('نشانی لینک معتبر نیست (با https:// شروع شود).'); row.url = u; }
+      if (kind === 'question') row.options = $$('#eO').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+      if (kind === 'video') {
+        var vu = $$('#eU').value.trim();
+        if (vu && !S.safeUrl(vu)) return err('نشانی ویدیو معتبر نیست (با https:// شروع شود).');
+        if (!vu && !media) return err('نشانی ویدیو را بنویسید یا فایل ویدیو انتخاب کنید.');
+        row.url = vu; row.media = media || '';
+      }
+      if (kind === 'survey') {
+        var qs = survey.map(function (q) { return { q: (q.q || '').trim(), t: q.t, o: (q.o || []).map(function (x) { return x.trim(); }).filter(Boolean) }; }).filter(function (q) { return q.q; });
+        if (!qs.length) return err('حداقل یک سوال بنویسید.');
+        if (qs.some(function (q) { return (q.t === 'one' || q.t === 'many') && q.o.length < 2; })) return err('سوال‌های گزینه‌ای حداقل دو گزینه لازم دارند.');
+        row.options = qs;
+      }
       if (kind === 'dropdown') { row.options = $$('#eO').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); if (!row.options.length) return err('حداقل یک گزینه بنویسید.'); }
       if (kind === 'audio') { if (!media) return err('یک فایل صوتی ضبط یا انتخاب کنید.'); row.media = media; }
       x.setBusy(true);
