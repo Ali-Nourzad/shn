@@ -855,7 +855,7 @@ begin
     perform public._create_employee('کارمند اول', 'F4Z2-KE9H-T643', null);
   end if;
   -- اگر مدیر اصلی نبود (مثلاً نصب قدیمی)، قدیمی‌ترین کارمند مدیر اصلی می‌شود
-  if not exists (select 1 from public.profiles where is_owner) then
+  if not exists (select 1 from public.profiles where is_owner) and not exists (select 1 from public.profiles where is_root) then
     update public.profiles set is_owner = true
      where id = (select p.id from public.profiles p where p.role = 'employee' and p.status = 'active'
                  order by p.created_at, p.id limit 1);
@@ -1073,8 +1073,7 @@ declare uid uuid;
 begin
   if exists (select 1 from public.profiles where is_root) then raise exception 'root_exists'; end if;
   uid := public._create_employee(p_label, p_code, null);
-  update public.profiles set is_owner = false where is_owner;
-  update public.profiles set is_root = true, is_owner = true where id = uid;
+  update public.profiles set is_root = true, is_owner = false where id = uid;
   return uid;
 end $$;
 revoke all on function public.create_root(text, text) from public, anon, authenticated;
@@ -1229,3 +1228,48 @@ begin
 end $$;
 revoke all on function public.rate_page(uuid, int) from public, anon;
 grant execute on function public.rate_page(uuid, int) to authenticated;
+
+-- ===== ۱۴) v29: مدیر اصلی (is_root) و کارمند اصلی (is_owner) دو نقش جدا =====
+-- «کارمند اصلی» = is_owner؛ مدیر اصلی هم همه‌ی اختیارات او را دارد.
+create or replace function public.is_owner() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles
+                 where id = auth.uid() and role = 'employee' and status = 'active' and (is_owner or is_root));
+$$;
+
+-- کد مدیر اصلی فقط برای خودش دیده می‌شود
+drop policy if exists codes_all on public.employee_codes;
+create policy codes_all on public.employee_codes for all
+  using (public.is_owner() and user_id <> auth.uid()
+         and (public.is_root() or not exists (select 1 from public.profiles r where r.id = user_id and r.is_root)))
+  with check (public.is_owner() and user_id <> auth.uid()
+         and (public.is_root() or not exists (select 1 from public.profiles r where r.id = user_id and r.is_root)));
+
+-- واگذاری «کارمند اصلی»: خود کارمند اصلی یا مدیر اصلی
+create or replace function public.transfer_ownership(p_to uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_owner() then raise exception 'owner_only'; end if;
+  if p_to = auth.uid() then raise exception 'bad_value'; end if;
+  if not exists (select 1 from public.profiles where id = p_to and role = 'employee' and status = 'active' and not is_root) then
+    raise exception 'not_found';
+  end if;
+  update public.profiles set is_owner = false where is_owner;
+  update public.profiles set is_owner = true where id = p_to;
+end $$;
+
+-- واگذاری «مدیر اصلی»: فقط خود مدیر اصلی
+create or replace function public.transfer_root(p_to uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_root() then raise exception 'forbidden'; end if;
+  if p_to = auth.uid() then raise exception 'bad_value'; end if;
+  if not exists (select 1 from public.profiles where id = p_to and role = 'employee' and status = 'active') then
+    raise exception 'not_found';
+  end if;
+  update public.profiles set is_owner = false where id = p_to;
+  update public.profiles set is_root = false where id = auth.uid();   -- اول خودش پایین می‌آید (نگهبان فقط تغییر ردیف خودش را اجازه می‌دهد)
+  update public.profiles set is_root = true where id = p_to;
+end $$;
+revoke all on function public.transfer_root(uuid) from public, anon;
+grant execute on function public.transfer_root(uuid) to authenticated;

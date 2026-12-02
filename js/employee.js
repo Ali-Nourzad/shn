@@ -19,7 +19,7 @@
   /* ---------- مسیر ---------- */
   E.parse = function () {
     var h = location.hash.replace(/^#\/?/, ''), p = h.split('/');
-    if (p[0] === 'people') return { k: 'people', sub: p[1] === 'staff' && E.me && E.me.is_owner ? 'staff' : 'users' };
+    if (p[0] === 'people') return { k: 'people', sub: p[1] === 'staff' && E.me && (E.me.is_owner || E.me.is_root) ? 'staff' : 'users' };
     if (p[0] === 'pages') return { k: 'pages', id: p[1] || null };
     if (p[0] === 'chat') return { k: 'chat', id: p[1] || null };
     return { k: 'home' };
