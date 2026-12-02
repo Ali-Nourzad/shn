@@ -40,7 +40,9 @@
     /* پیام‌رسان بازِ فعلی با عوض‌شدن گفتگو دوباره ساخته نمی‌شود */
     if (r.k === 'chat' && S.chat.active()) { if (r.id) S.chat.open(r.id); else S.chat.showEmpty(); return; }
     if (r.k !== 'chat') S.chat.unmount();
-    app.innerHTML = '<div class="cards"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
+    var sameView = E._lastHash === location.hash && r.k !== 'chat', keepY = window.scrollY;
+    E._lastHash = location.hash;
+    if (!sameView) app.innerHTML = '<div class="cards"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
     try {
       if (r.k === 'chat') await E.views.chat(r.id);
       else if (r.k === 'people') await E.views.people(r.sub);
@@ -49,7 +51,7 @@
     } catch (e) {
       app.innerHTML = '<div class="empty">' + ic('warn') + S.esc(S.errMsg(e)) + '<br><button class="btn primary" style="margin-top:14px" onclick="location.reload()">تلاش دوباره</button></div>';
     }
-    window.scrollTo(0, 0);
+    window.scrollTo(0, sameView ? keepY : 0);
   }
   E.render = render;
 
