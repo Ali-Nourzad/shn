@@ -447,8 +447,17 @@
     } else if (window.SHN_TPL && window.SHN_TPL[it.kind]) {
       window.SHN_TPL[it.kind](it, el);
     }
+    if (it.kind !== 'page' && S_rateHook) { var rb = S_rateHook(it); if (rb) (el.querySelector('.item-main') || el).appendChild(rb); }
     return el;
   }
+  var S_rateHook = null;
+  /* شکلک نمره: ۱ ناراحت (قرمز)، ۲ عادی (نارنجی)، ۳ خوشحال (سبز) */
+  var FACE = { 1: ['#dc2626', 'M8 16.2c1-1.3 2.4-2 4-2s3 .7 4 2'], 2: ['#d97706', 'M8.5 15h7'], 3: ['#16a34a', 'M8 14c1 1.8 2.4 2.7 4 2.7s3-.9 4-2.7'] };
+  function faceSvg(score, size) {
+    var f = FACE[score] || FACE[2];
+    return '<svg class="face" viewBox="0 0 24 24" width="' + (size || 22) + '" height="' + (size || 22) + '" fill="none" stroke="' + f[0] + '" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><circle cx="9" cy="10" r=".6" fill="' + f[0] + '"/><circle cx="15" cy="10" r=".6" fill="' + f[0] + '"/><path d="' + f[1] + '"/></svg>';
+  }
+  function faceOfAvg(avg) { return avg < 1.67 ? 1 : avg < 2.34 ? 2 : 3; }
 
   window.SHN = {
     fetchPages: async function () {   /* سقف ۱۰۰۰ ردیفی PostgREST: صفحه‌به‌صفحه می‌خوانیم */
@@ -459,6 +468,16 @@
         out = out.concat(r.data || []); if ((r.data || []).length < N) break; from += N;
       }
       return { data: out, error: null };
+    },
+    faceSvg: faceSvg, faceOfAvg: faceOfAvg, setRateHook: function (f) { S_rateHook = f; },
+    fetchStats: async function () {
+      var out = {}, from = 0, N = 1000;
+      for (;;) {
+        var r = await sb.from('page_rating_stats').select('*').order('page_id', { ascending: true }).range(from, from + N - 1);
+        if (r.error) return out;
+        (r.data || []).forEach(function (x) { out[x.page_id] = x; }); if ((r.data || []).length < N) break; from += N;
+      }
+      return out;
     },
     sb: sb, URL: SUPABASE_URL, KEY: SUPABASE_KEY, connectError: connectError, $: $, esc: esc, toFa: toFa, faDigits: faDigits, errMsg: errMsg, fmtDate: fmtDate,
     toast: toast, modal: modal, confirmBox: confirmBox, paletteNode: paletteNode, saveTheme: saveTheme, supportModal: supportModal, mountMenu: mountMenu,

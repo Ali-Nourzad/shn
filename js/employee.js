@@ -8,7 +8,7 @@
   E.loadPages = async function () {
     var r = await S.fetchPages();
     if (r.error) throw r.error;
-    E.pages = r.data || []; return E.pages;
+    E.pages = r.data || []; try { E.stats = await S.fetchStats(); } catch (e) { E.stats = {}; } return E.pages;
   };
   E.byId = function (id) { return E.pages.find(function (x) { return x.id === id; }); };
   E.kids = function (id) { return E.pages.filter(function (x) { return (x.parent_id || null) === (id || null); }).sort(S.cmpPages); };

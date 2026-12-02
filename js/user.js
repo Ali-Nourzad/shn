@@ -18,7 +18,29 @@
   function hueStyle() { return ''; } /* رنگ را خود کاربر از تنظیمات انتخاب می‌کند */
   function greet() { var h = new Date().getHours(); return h < 5 ? 'شب بخیر' : h < 12 ? 'صبح بخیر' : h < 16 ? 'ظهر بخیر' : h < 19 ? 'عصر بخیر' : 'شب بخیر'; }
   function pathTitle(it) { return chain(it.id).slice(0, -1).map(function (n) { return n.title; }).join(' › '); }
-  var query = '';
+  var query = '', myRate = {};
+  var LAB = { 1: 'بد', 2: 'متوسط', 3: 'خوب' };
+  S.setRateHook(function (it) {
+    if (PV) return null;
+    var d = document.createElement('div'); d.className = 'rate'; d.onclick = function (e) { e.stopPropagation(); };
+    function paint() {
+      d.innerHTML = '<span class="rate-l">نمره‌ی شما</span>' + [1, 2, 3].map(function (k) {
+        return '<button type="button" class="rate-b s' + k + (myRate[it.id] === k ? ' on' : '') + '" data-s="' + k + '" aria-pressed="' + (myRate[it.id] === k) + '" title="' + LAB[k] + '" aria-label="' + LAB[k] + '">' + S.faceSvg(k, 22) + '<em>' + LAB[k] + '</em></button>';
+      }).join('');
+      d.querySelectorAll('button').forEach(function (b) {
+        b.onclick = async function (e) {
+          e.stopPropagation(); var k = +b.dataset.s, nv = myRate[it.id] === k ? 0 : k;
+          d.classList.add('busy');
+          var r = await sb.rpc('rate_page', { p_page: it.id, p_score: nv });
+          d.classList.remove('busy');
+          if (r.error) return S.toast(S.errMsg(r.error), 'error');
+          if (nv) myRate[it.id] = nv; else delete myRate[it.id];
+          paint();
+        };
+      });
+    }
+    paint(); return d;
+  });
 
   async function load() {
     var r = await S.fetchPages();
@@ -35,6 +57,8 @@
         return true;
       });
     }
+    myRate = {};
+    if (!PV && me) { try { var from = 0; for (;;) { var rr = await sb.from('page_ratings').select('page_id,score').order('page_id', { ascending: true }).range(from, from + 999); if (rr.error) break; (rr.data || []).forEach(function (x) { myRate[x.page_id] = x.score; }); if ((rr.data || []).length < 1000) break; from += 1000; } } catch (e) { /* هنوز فعال نشده */ } }
     hidden = {};
     try {
       var uid = PV ? (PV === 'all' ? null : PV) : (me && me.id);

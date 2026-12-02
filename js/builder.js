@@ -146,10 +146,10 @@
   function row(it, i, list) {
     var el = document.createElement('div'); el.className = 'item ed fade';
     var prev = it.kind === 'link' ? it.url : it.kind === 'dropdown' ? (it.options || []).join('، ') : it.kind === 'audio' ? (it.media ? 'فایل صوتی ذخیره شده' : 'بدون فایل') : it.kind === 'video' ? (it.media || it.url || 'بدون ویدیو') : it.kind === 'riddle' ? 'جواب: ' + (it.body || '') : it.kind === 'survey' ? S.toFa((it.options || []).length) + ' سوال' : it.body;
-    var pic = S.safeUrl(it.image, true);
+    var st = E.stats && E.stats[it.id], pic = S.safeUrl(it.image, true);
     el.innerHTML = (pic ? '<img class="item-thumb" alt="" loading="lazy" src="' + S.esc(pic) + '">' : '<div class="item-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</div>') + '<div class="item-main"><div class="kind">' + S.esc(S.KIND[it.kind]) + '</div><h3>' + (it.num !== null && it.num !== undefined ? '<span class="num">' + S.toFa(it.num) + '</span>' : '') + S.esc(it.title) + '</h3>' +
-      (prev ? '<div class="prev">' + S.esc(String(prev).slice(0, 140)) + '</div>' : '') + '</div>' +
-      '<div class="tools">' + (it.kind === 'note' || it.kind === 'question' || it.kind === 'survey' ? '<button class="btn sm" data-a="res" type="button">' + ic('list') + '<span>پاسخ‌ها</span></button>' : '') + (it.kind === 'page' ? '<a class="btn sm" href="#/pages/' + it.id + '">' + ic('forward') + '<span>باز کردن</span></a>' : '') +
+      (prev ? '<div class="prev">' + S.esc(String(prev)) + '</div>' : '') + '</div>' +
+      '<div class="tools">' + (it.kind !== 'page' ? '<button class="btn sm" data-a="rt" type="button" title="نمره‌ها">' + (st ? S.faceSvg(S.faceOfAvg(st.total / st.cnt), 18) + '<span>' + S.toFa((st.total / st.cnt).toFixed(1)) + ' (' + S.toFa(st.cnt) + ')</span>' : '<span class="muted">بدون نمره</span>') + '</button>' : '') + (it.kind === 'note' || it.kind === 'question' || it.kind === 'survey' ? '<button class="btn sm" data-a="res" type="button">' + ic('list') + '<span>پاسخ‌ها</span></button>' : '') + (it.kind === 'page' ? '<a class="btn sm" href="#/pages/' + it.id + '">' + ic('forward') + '<span>باز کردن</span></a>' : '') +
       (it.num !== null && it.num !== undefined ? '' : '<button class="btn sm icon ghost" data-a="up" aria-label="بالا" type="button">' + ic('up') + '</button><button class="btn sm icon ghost" data-a="down" aria-label="پایین" type="button">' + ic('down') + '</button>') +
       '<button class="btn sm icon" data-a="edit" aria-label="ویرایش" type="button">' + ic('edit') + '</button><button class="btn sm icon danger" data-a="del" aria-label="حذف" type="button">' + ic('trash') + '</button></div>';
     wireRow(el, it, i, list);
@@ -162,6 +162,7 @@
         var a = b.dataset.a;
         if (a === 'edit') return editor(it.kind, it, it.parent_id);
         if (a === 'res') return resultsModal(it);
+        if (a === 'rt') return ratingsModal(it);
         if (a === 'del') {
           var extra = it.kind === 'page' && E.kids(it.id).length ? ' تمام محتوای داخل آن هم پاک می‌شود.' : '';
           if (!(await S.confirmBox('«' + it.title + '» حذف شود؟' + extra, { danger: true, okText: 'حذف', title: 'حذف' }))) return;
@@ -175,6 +176,24 @@
         E.render();
       };
     });
+  }
+
+  /* نمره‌های کاربران به یک محتوا */
+  async function ratingsModal(it) {
+    var w = document.createElement('div'); w.className = 'rs-box'; w.innerHTML = '<div class="skel" style="height:60px"></div>';
+    S.modal({ title: 'نمره‌ها: ' + (it.title || S.KIND[it.kind] + (it.num ? ' ' + S.toFa(it.num) : '')), body: w, wide: true, footer: false });
+    var r = await sb.from('page_ratings').select('*').eq('page_id', it.id).order('updated_at', { ascending: false });
+    if (r.error) { w.innerHTML = '<div class="empty">' + S.esc(S.errMsg(r.error)) + '</div>'; return; }
+    var rows = r.data || [];
+    if (!rows.length) { w.innerHTML = '<div class="empty">' + ic('info') + 'هنوز کسی نمره نداده است.</div>'; return; }
+    var pr = await sb.from('profiles').select('id,first_name,last_name,email').in('id', rows.map(function (x) { return x.user_id; })), names = {};
+    (pr.data || []).forEach(function (p) { names[p.id] = S.fullName(p); });
+    var tot = 0, c = { 1: 0, 2: 0, 3: 0 }; rows.forEach(function (x) { tot += x.score; c[x.score]++; });
+    var avg = tot / rows.length, h = '<div class="rt-sum">' + S.faceSvg(S.faceOfAvg(avg), 34) + '<div><b>میانگین: ' + S.toFa(avg.toFixed(2)) + ' از ۳</b><small>' + S.toFa(rows.length) + ' نمره</small></div></div><div class="rt-cnt">';
+    [1, 2, 3].forEach(function (k) { h += '<span>' + S.faceSvg(k, 20) + S.toFa(c[k]) + '</span>'; });
+    h += '</div><div class="rt-list">';
+    rows.forEach(function (x) { h += '<div class="rt-row">' + S.faceSvg(x.score, 20) + '<span>' + S.esc(names[x.user_id] || 'کاربر') + '</span><small>' + S.fmtDate(x.updated_at) + '</small></div>'; });
+    w.innerHTML = h + '</div>';
   }
 
   /* پاسخ‌های کاربران به یادداشت / سوال / نظرسنجی */

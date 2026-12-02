@@ -1166,3 +1166,66 @@ begin
   perform public.chat_refresh_last(m.chat_id);
 end $$;
 delete from public.messages where deleted and updated_at < now() - interval '6 hours';
+-- ===== ۱۳) v26: شیفت شماره‌ها بعد از حذف + نمره‌دهی =====
+create or replace function public.pages_renumber_after_delete() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.num is null or old.parent_id is null then return old; end if;
+  if not exists (select 1 from public.pages where id = old.parent_id) then return old; end if;
+  update public.pages set num = -(num - 1) where parent_id = old.parent_id and num > old.num;
+  update public.pages set num = -num, sort = (-num) * 1000 where parent_id = old.parent_id and num < 0;
+  return old;
+end $$;
+drop trigger if exists pages_renumber on public.pages;
+create trigger pages_renumber after delete on public.pages for each row execute function public.pages_renumber_after_delete();
+
+create table if not exists public.page_ratings (
+  page_id uuid not null references public.pages(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  score smallint not null check (score between 1 and 3),
+  updated_at timestamptz not null default now(),
+  primary key (page_id, user_id)
+);
+create table if not exists public.page_rating_stats (
+  page_id uuid primary key references public.pages(id) on delete cascade,
+  cnt integer not null default 0, total integer not null default 0
+);
+alter table public.page_ratings enable row level security;
+alter table public.page_rating_stats enable row level security;
+drop policy if exists page_ratings_select on public.page_ratings;
+create policy page_ratings_select on public.page_ratings for select using (user_id = auth.uid() or public.is_employee());
+drop policy if exists page_rating_stats_select on public.page_rating_stats;
+create policy page_rating_stats_select on public.page_rating_stats for select using (public.is_employee());
+revoke insert, update, delete on public.page_ratings, public.page_rating_stats from anon, authenticated;
+grant select on public.page_ratings, public.page_rating_stats to authenticated;
+
+create or replace function public.page_ratings_stats_trg() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare pid uuid := coalesce(new.page_id, old.page_id); c int; t int;
+begin
+  select count(*), coalesce(sum(score),0) into c, t from public.page_ratings where page_id = pid;
+  if c = 0 then delete from public.page_rating_stats where page_id = pid;
+  elsif exists (select 1 from public.pages where id = pid) then
+    insert into public.page_rating_stats (page_id, cnt, total) values (pid, c, t)
+    on conflict (page_id) do update set cnt = excluded.cnt, total = excluded.total;
+  end if;
+  return null;
+end $$;
+drop trigger if exists page_ratings_stats on public.page_ratings;
+create trigger page_ratings_stats after insert or update or delete on public.page_ratings for each row execute function public.page_ratings_stats_trg();
+
+create or replace function public.rate_page(p_page uuid, p_score int) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if public.is_employee() then raise exception 'employee_cannot_rate'; end if;
+  if not exists (select 1 from public.pages where id = p_page and kind <> 'page') then raise exception 'not_found'; end if;
+  if p_score is null or p_score = 0 then
+    delete from public.page_ratings where page_id = p_page and user_id = auth.uid();
+  elsif p_score between 1 and 3 then
+    insert into public.page_ratings (page_id, user_id, score) values (p_page, auth.uid(), p_score)
+    on conflict (page_id, user_id) do update set score = excluded.score, updated_at = now();
+  else raise exception 'bad_score'; end if;
+end $$;
+revoke all on function public.rate_page(uuid, int) from public, anon;
+grant execute on function public.rate_page(uuid, int) to authenticated;
