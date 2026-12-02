@@ -348,7 +348,7 @@
     }
     var m = S.modal({
       title: (isNew ? 'ساخت ' : 'ویرایش ') + tname, body: w, wide: true, onClose: function () { try { var a = w.querySelector('#rStop'); a && !a.disabled && a.click(); } catch (e) {} },
-      actions: [{ label: 'ذخیره', cls: 'primary', icon: 'check', onClick: save }].concat(isNew && !isRoot ? [{ label: 'ذخیره و بعدی', icon: 'plus', onClick: function (x) { save(x, true); } }] : [], [{ label: 'انصراف', onClick: function (x) { x.close(); } }])
+      actions: [{ label: 'ذخیره', cls: 'primary', icon: 'check', onClick: function (x) { return save(x, false); } }].concat(isNew && !isRoot ? [{ label: 'ذخیره و بعدی', icon: 'plus', onClick: function (x) { save(x, true); } }] : [], [{ label: 'انصراف', onClick: function (x) { x.close(); } }])
     });
     function err(t) { var e = $$('#eMsg'); e.className = 'msg error'; e.textContent = t; }
     async function save(x, again) {
