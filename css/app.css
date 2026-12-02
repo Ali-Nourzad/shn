@@ -575,3 +575,15 @@ html.light .toast.success{color:#0f8f61}
   .top-actions .btn.icon{width:40px;height:40px}
   .top-actions .nbadge{position:absolute;top:-4px;inset-inline-end:-4px}
 }
+
+/* ===== نسخه ۲۵: جوک و معما به‌صورت کارت‌های مرتب و کامل ===== */
+.items.cardish{grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px;align-items:stretch}
+.items.cardish .item{display:block;padding:18px 20px 16px;border-radius:18px;line-height:2.15;min-width:0}
+.items.cardish .item-main{display:block}
+.items.cardish .item h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:14px;color:var(--muted)}
+.items.cardish .item h3 .num{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 8px;border-radius:11px;background:var(--soft);color:var(--accent);font-weight:800;font-size:14px}
+.items.cardish .item.item-riddle h3{display:block;color:var(--text);font-size:15.5px;line-height:2.1}
+.items.cardish .item.item-riddle h3 .num{margin-inline-end:8px}
+.items.cardish .writing{max-height:none!important;overflow:visible!important;white-space:pre-line;font-size:15.5px;color:var(--text)}
+.more-row{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;padding:12px 0 4px}
+@media (max-width:640px){.items.cardish{grid-template-columns:1fr;gap:12px}}

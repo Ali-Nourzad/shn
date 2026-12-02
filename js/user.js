@@ -126,10 +126,11 @@
         box.appendChild(t);
       });
     } else {
-      var allNum = list.length > 5 && list.every(function (x) { return x.num !== null && x.num !== undefined; });
-      box.className = 'items' + (allNum ? ' compact' : '') + (list.filter(function (x) { return x.kind === 'card' || x.kind === 'page'; }).length >= 2 ? ' mosaic' : '');
+      var text = isTextual(list);
+      var allNum = !text && list.length > 5 && list.every(function (x) { return x.num !== null && x.num !== undefined; });
+      box.className = 'items' + (text ? ' cardish' : '') + (allNum ? ' compact' : '') + (!text && list.filter(function (x) { return x.kind === 'card' || x.kind === 'page'; }).length >= 2 ? ' mosaic' : '');
       box.setAttribute('style', hueStyle(hueOf(cur.root_id || cur.id)));
-      list.forEach(function (it) { var el = S.renderItem(it, function (x) { location.hash = '#/p/' + x.id; }); el.classList.add('fade'); box.appendChild(el); });
+      fillItems(box, list, function (it) { var el = S.renderItem(it, function (x) { location.hash = '#/p/' + x.id; }); el.classList.add('fade'); return el; });
     }
     }
     renderList();
@@ -140,6 +141,23 @@
       if (query) renderList();
     }
     window.scrollTo(0, 0); updateFab();
+  }
+  /* فهرست‌های بلند (جوک و معما): دسته‌دسته نمایش داده می‌شود تا صفحه شلوغ نشود */
+  var PAGE = 24;
+  function isTextual(list) { return list.length > 3 && list.every(function (x) { return x.kind === 'writing' || x.kind === 'riddle' || x.kind === 'question'; }); }
+  function fillItems(host, list, make) {
+    var shown = 0, more = document.createElement('div'); more.className = 'more-row';
+    function next() {
+      var frag = document.createDocumentFragment(), end = Math.min(list.length, shown + PAGE);
+      for (; shown < end; shown++) frag.appendChild(make(list[shown]));
+      host.insertBefore(frag, more.parentNode === host ? more : null);
+      var left = list.length - shown;
+      if (left > 0) {
+        more.innerHTML = '<span class="muted">' + S.toFa(shown) + ' از ' + S.toFa(list.length) + '</span><button type="button" class="btn primary">' + ic('plus') + '<span>نمایش ' + S.toFa(Math.min(PAGE, left)) + ' مورد بعدی</span></button>';
+        more.querySelector('button').onclick = next; if (more.parentNode !== host) host.appendChild(more);
+      } else if (more.parentNode === host) more.remove();
+    }
+    next();
   }
   function goUp() { var c = route().id && byId(route().id); location.hash = c && c.parent_id ? '#/p/' + c.parent_id : '#/'; }
 
@@ -293,11 +311,11 @@
     } else {
       if (pages.length) { var g = document.createElement('div'); g.className = 'app-grid'; pages.forEach(function (p) { g.appendChild(appTile(p)); }); box.appendChild(g); }
       if (rest.length) {
-        var allNum = rest.length > 5 && rest.every(function (x) { return x.num !== null && x.num !== undefined; });
+        var text = isTextual(rest), allNum = !text && rest.length > 5 && rest.every(function (x) { return x.num !== null && x.num !== undefined; });
         var il = document.createElement('div');
-        il.className = 'items' + (allNum ? ' compact' : '') + (rest.filter(function (x) { return x.kind === 'card'; }).length >= 2 ? ' mosaic' : '');
+        il.className = 'items' + (text ? ' cardish' : '') + (allNum ? ' compact' : '') + (!text && rest.filter(function (x) { return x.kind === 'card'; }).length >= 2 ? ' mosaic' : '');
         if (pages.length) il.style.marginTop = '26px';
-        rest.forEach(function (it) { var el = S.renderItem(it, function () {}); el.classList.add('fade'); decorate(el, it, redrawMine); il.appendChild(el); });
+        fillItems(il, rest, function (it) { var el = S.renderItem(it, function () {}); el.classList.add('fade'); decorate(el, it, redrawMine); return el; });
         box.appendChild(il);
       }
     }
