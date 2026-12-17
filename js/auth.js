@@ -80,14 +80,8 @@
       } catch (err) { msg(fL, S.errMsg(err), 'error'); }
       finally { btn.disabled = false; }
     };
-    wrap.querySelector('#forgot').onclick = async function () {
-      var email = wrap.querySelector('#lEmail').value.trim();
-      if (!email) return msg(fL, 'ابتدا ایمیل خود را بنویسید، سپس این گزینه را بزنید.', 'error');
-      try {
-        var r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-        if (r.error) throw r.error;
-        msg(fL, 'اگر این ایمیل ثبت شده باشد، لینک بازنشانی رمز برایش ارسال شد.', 'success');
-      } catch (err) { msg(fL, S.errMsg(err), 'error'); }
+    wrap.querySelector('#forgot').onclick = function () {
+      msg(fL, 'بازیابی رمز با ایمیل فعال نیست. برای تعیین رمز جدید با پشتیبانی تماس بگیرید.', 'info');
     };
 
     fS.onsubmit = async function (e) {

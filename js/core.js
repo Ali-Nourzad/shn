@@ -1,10 +1,9 @@
-/* س.ح.ن — هسته‌ی مشترک: اتصال Supabase، ابزارها، تم، پنجره‌ها، منو */
+/* س.ح.ن — هسته‌ی مشترک: اتصال به سرور سایت، ابزارها، تم، پنجره‌ها، منو */
 (function () {
   'use strict';
-  /* روی *.vercel.app درخواست‌ها از مسیر همان سایت (/sb) می‌گذرند تا فیلتر بودن supabase.co مشکلی نسازد (vercel.json) */
-  var SUPABASE_DIRECT = 'https://zyziyyhzxsnwzrsubulu.supabase.co';
-  var SUPABASE_URL = /\.vercel\.app$/i.test(location.hostname) && !/[?&]direct=1/.test(location.search) ? location.origin + '/sb' : SUPABASE_DIRECT;
-  var SUPABASE_KEY = 'sb_publishable_RIGsFvG_eSFBmXYAxe8UHA_JQjhVkpR';
+  /* سرور همین سایت (بدون سرویس خارجی) */
+  var SUPABASE_URL = location.origin;
+  var SUPABASE_KEY = 'shn-local';
   var SUPPORT = ['09122162177', '09122940829'];
 
   var $ = function (id) { return document.getElementById(id); };
@@ -22,7 +21,7 @@
   /* ---------- اتصال ---------- */
   var sb = null, connectError = '';
   if (window.supabase && window.supabase.createClient) {
-    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: false });
   } else {
     connectError = 'کتابخانه‌ی اتصال به سرور بارگذاری نشد. اینترنت را بررسی کنید.';
   }
@@ -42,7 +41,7 @@
       [/last_admin/i, 'گروه باید حداقل یک مدیر داشته باشد.'],
       [/too_long/i, 'پیام بیش از حد طولانی است.'],
       [/file_forbidden|file_required/i, 'این فایل قابل ارسال نیست.'],
-      [/bucket not found|storage.*not found/i, 'باکت خصوصی «chat» در Supabase > Storage ساخته نشده است (schema.sql را دوباره اجرا کنید).'],
+      [/bucket not found|storage.*not found/i, 'فضای فایل گفتگو آماده نیست؛ به مدیر سایت خبر دهید.'],
       [/payload too large|exceeded the maximum/i, 'حجم فایل از حد مجاز (۵۰ مگابایت) بیشتر است.'],
       [/not_found/i, 'مورد پیدا نشد.'],
       [/owner_only/i, 'فقط «کارمند اصلی» یا «مدیر اصلی» می‌تواند این کار را انجام دهد.'],
@@ -51,7 +50,7 @@
       [/cannot_delete_self/i, 'حساب خودتان را نمی‌توانید حذف کنید.'],
       [/duplicate key|unique/i, 'این مورد قبلاً ثبت شده است.'],
       [/code_too_short/i, 'کد باید حداقل ۸ کاراکتر باشد.'],
-      [/relation .* does not exist|could not find the (table|function)|schema cache/i, 'جدول‌های پایگاه داده ساخته نشده‌اند؛ فایل supabase/schema.sql را در Supabase اجرا کنید.'],
+      [/relation .* does not exist|could not find the (table|function)|schema cache/i, 'جدول‌های پایگاه داده ساخته نشده‌اند؛ به مدیر سایت خبر دهید.'],
       [/failed to fetch|networkerror|load failed/i, 'ارتباط با سرور برقرار نشد.']
     ];
     for (var i = 0; i < map.length; i++) if (map[i][0].test(m)) return map[i][1];
@@ -269,7 +268,7 @@
     bSave.onclick = async function () {
       bSave.disabled = true;
       try { await saveTheme(); toast('تم شما ذخیره شد و از این به بعد برای همه‌ی صفحه‌ها اعمال می‌شود.', 'success'); }
-      catch (e) { toast(/set_my_theme|user_prefs|schema cache|PGRST202/i.test(String(e && e.message)) ? 'ذخیره‌ی تم هنوز فعال نشده است (فایل supabase/schema.sql را اجرا کنید).' : errMsg(e), 'error'); bSave.disabled = false; }
+      catch (e) { toast(/set_my_theme|user_prefs|schema cache|PGRST202/i.test(String(e && e.message)) ? 'ذخیره‌ی تم هنوز فعال نشده است (به مدیر سایت خبر دهید).' : errMsg(e), 'error'); bSave.disabled = false; }
     };
     bUndo.onclick = restoreSavedTheme;
     setTimeout(applyTheme, 0); return w;
@@ -402,7 +401,7 @@
   function safeUrl(u, allowData) {
     u = String(u || '').trim();
     if (!u) return '';
-    if (/^https?:\/\//i.test(u) || /^mailto:|^tel:/i.test(u)) return u;
+    if (/^https?:\/\//i.test(u) || /^mailto:|^tel:/i.test(u) || /^\/storage\/v1\/object\/public\//.test(u)) return u;
     if (allowData && /^data:(image\/(png|jpe?g|gif|webp)|audio\/[a-z0-9.+-]+)[;,]/i.test(u)) return u;
     return '';
   }

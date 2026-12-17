@@ -21,6 +21,7 @@ alter table public.profiles add column if not exists created_at timestamptz not 
 -- «مدیر اصلی»: همیشه دقیقاً یک کارمند (فقط او کارمندان و کدها را مدیریت می‌کند)
 alter table public.profiles add column if not exists is_owner boolean not null default false;
 create unique index if not exists profiles_one_owner on public.profiles (is_owner) where is_owner;
+alter table public.profiles add column if not exists is_root boolean not null default false;
 
 -- پروفایلِ بدون حساب ورود را پاک و کلید خارجی را با «حذف زنجیره‌ای» دوباره می‌سازد
 -- (بدون این، حذف کاربر با خطای profiles_id_fkey رد می‌شود)
@@ -851,9 +852,7 @@ end $$;
 -- و (اگر خواستید) همین کد را حذف کنید. اگر قبلاً ساخته شده باشد دوباره ساخته نمی‌شود.
 do $$
 begin
-  if not exists (select 1 from public.employee_codes where upper(code) = 'F4Z2-KE9H-T643') then
-    perform public._create_employee('کارمند اول', 'F4Z2-KE9H-T643', null);
-  end if;
+  -- (در نسخه‌ی مستقل، کد پیش‌فرض ساخته نمی‌شود؛ مدیر اصلی از صفحه‌ی /setup ساخته می‌شود)
   -- اگر مدیر اصلی نبود (مثلاً نصب قدیمی)، قدیمی‌ترین کارمند مدیر اصلی می‌شود
   if not exists (select 1 from public.profiles where is_owner) and not exists (select 1 from public.profiles where is_root) then
     update public.profiles set is_owner = true

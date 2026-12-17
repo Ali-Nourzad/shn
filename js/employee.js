@@ -79,7 +79,7 @@
     var pal = document.createElement('div'); pal.appendChild(S.paletteNode());
     return exitItems().concat([
       { sep: true, label: 'رنگ‌بندی سایت' }, { node: pal }, { sep: true },
-      ].concat(E.me && E.me.is_root ? [{ icon: 'key', label: 'تغییر کد ورود مدیر اصلی', onClick: rootCode }] : [], [
+      ].concat(E.me && E.me.is_root ? [{ icon: 'key', label: 'تغییر کد ورود مدیر اصلی', onClick: rootCode }] : [], E.me && (E.me.is_root || E.me.is_owner) ? [{ icon: 'database', label: 'مدیریت داده‌ها (استودیو)', onClick: function () { location.href = '/studio/index.html'; } }] : [], [
       { icon: 'eye', label: 'دیدن پنل کاربر (پیش‌نمایش)', onClick: function () { location.href = 'user-dashboard.html?preview=all'; } },
       { icon: 'phone', label: 'تماس با پشتیبانی', onClick: function () { S.supportModal('call'); } },
       { sep: true },

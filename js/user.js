@@ -24,8 +24,9 @@
     if (PV) return null;
     var d = document.createElement('div'); d.className = 'rate'; d.onclick = function (e) { e.stopPropagation(); };
     function paint() {
-      d.innerHTML = '<span class="rate-l">نمره‌ی شما</span>' + [1, 2, 3].map(function (k) {
-        return '<button type="button" class="rate-b s' + k + (myRate[it.id] === k ? ' on' : '') + '" data-s="' + k + '" aria-pressed="' + (myRate[it.id] === k) + '" title="' + LAB[k] + '" aria-label="' + LAB[k] + '">' + S.faceSvg(k, 22) + '<em>' + LAB[k] + '</em></button>';
+      d.className = 'rate' + (myRate[it.id] ? ' has' : ''); d.setAttribute('role', 'group');
+      d.innerHTML = [1, 2, 3].map(function (k) {
+        return '<button type="button" class="rate-b s' + k + (myRate[it.id] === k ? ' on' : '') + '" data-s="' + k + '" aria-pressed="' + (myRate[it.id] === k) + '" title="' + LAB[k] + '" aria-label="' + LAB[k] + '">' + S.faceSvg(k, 30) + '</button>';
       }).join('');
       d.querySelectorAll('button').forEach(function (b) {
         b.onclick = async function (e) {
@@ -243,7 +244,7 @@
   function errText(e) {
     var m = String((e && e.message) || e || '');
     return /set_my_hidden|admin_set_user_hidden|user_hidden|schema cache|does not exist|PGRST202/i.test(m)
-      ? 'این قابلیت هنوز فعال نشده است (فایل supabase/schema.sql را در Supabase اجرا کنید).' : S.errMsg(e);
+      ? 'این قابلیت هنوز فعال نشده است (به مدیر سایت خبر دهید).' : S.errMsg(e);
   }
   async function saveHidden(map) {
     var ids = Object.keys(map).filter(function (k) { return map[k]; });

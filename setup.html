@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>راه‌اندازی س.ح.ن</title>
+<link rel="icon" href="/favicon.svg">
+<script src="/app/config.js"></script>
+<script src="/app/net.js"></script>
+<style>
+@font-face{font-family:Yekan;src:url(/fonts/YekanBakh-Medium.ttf) format("truetype");font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f1419;color:#e8edf2;font-family:Yekan,Tahoma,sans-serif;padding:16px}
+.c{width:100%;max-width:520px;background:#171e26;border:1px solid #263240;border-radius:16px;padding:26px}
+h1{margin:0 0 6px;font-size:22px}p{color:#9aa8b6;line-height:1.9;margin:4px 0 16px}
+label{display:block;margin:14px 0 6px;font-size:14px;color:#c4cfda}
+input[type=text],input[type=password],input[type=file]{width:100%;padding:11px 12px;border-radius:10px;border:1px solid #2c3a49;background:#0f1419;color:#fff;font:inherit}
+button{margin-top:16px;width:100%;padding:12px;border:0;border-radius:10px;background:#3b82f6;color:#fff;font:inherit;font-size:16px;cursor:pointer}
+button:disabled{opacity:.5}
+.tabs{display:flex;gap:8px;margin:14px 0}.tabs button{margin:0;background:#202a35;font-size:14px}.tabs button.on{background:#3b82f6}
+.msg{margin-top:14px;padding:10px 12px;border-radius:10px;background:#0f1419;white-space:pre-wrap;line-height:1.8;font-size:14px;display:none}
+.msg.err{color:#ff8b8b;display:block}.msg.ok{color:#7ee2a8;display:block}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="c">
+<h1>راه‌اندازی اولیه</h1>
+<p>این صفحه فقط تا زمانی که دیتابیس خالی است فعال می‌ماند. داده‌ها روی سطل آروان ذخیره می‌شوند.</p>
+<div class="tabs"><button id="t1" class="on">ساخت مدیر اصلی</button><button id="t2">ورود داده از خروجی قبلی</button></div>
+<div id="p1">
+<label for="cd">کد ورود مدیر اصلی (حداقل ۸ کاراکتر)</label>
+<input id="cd" type="text" autocomplete="off" dir="ltr" placeholder="مثلاً AB12-CD34-EF56">
+<button id="go1">ساخت مدیر اصلی</button>
+</div>
+<div id="p2" class="hide">
+<label for="fl">فایل خروجی JSON (shn-export.json)</label>
+<input id="fl" type="file" accept=".json,application/json">
+<button id="go2">ورود داده‌ها</button>
+</div>
+<div id="m" class="msg"></div>
+</div>
+<script>
+var $=function(i){return document.getElementById(i)};
+function show(t,c){var m=$('m');m.className='msg '+c;m.textContent=t}
+function tab(n){$('p1').className=n==1?'':'hide';$('p2').className=n==2?'':'hide';$('t1').className=n==1?'on':'';$('t2').className=n==2?'on':''}
+$('t1').onclick=function(){tab(1)};$('t2').onclick=function(){tab(2)};
+function call(p,b){return fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.message||j.error||('خطا '+r.status));return j})})}
+$('go1').onclick=function(){var b=this;b.disabled=true;call('/setup/api/root',{code:$('cd').value}).then(function(j){show('مدیر اصلی ساخته شد.\nکد ورود شما: '+j.code+'\nاین کد را جایی امن نگه دارید. برای ورود در صفحه اصلی، کارت «کارمند» را بزنید.','ok');setTimeout(function(){location.href='/'},6000)}).catch(function(e){show(e.message,'err');b.disabled=false})};
+$('go2').onclick=function(){var b=this,f=$('fl').files[0];if(!f){show('فایل را انتخاب کنید','err');return}b.disabled=true;show('در حال خواندن فایل…','ok');
+f.text().then(function(t){var d=JSON.parse(t);show('در حال ورود داده‌ها (چند دقیقه طول می‌کشد؛ صفحه را نبندید)…','ok');return call('/setup/api/import',{data:d})}).then(function(j){show('انجام شد:\n'+j.log.join('\n')+'\n\nحالا وارد سایت شوید.','ok');setTimeout(function(){location.href='/'},5000)}).catch(function(e){show(e.message,'err');b.disabled=false})};
+</script>
+</body>
+</html>

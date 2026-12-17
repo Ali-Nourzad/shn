@@ -319,8 +319,8 @@
         try {
           var up = await sb.storage.from('media').upload(path, f, { onProgress: function (p) { st.textContent = 'در حال بارگذاری… ' + S.toFa(Math.round(p * 100)) + '٪'; } });
           if (up && up.error) throw up.error;
-          media = S.URL + '/storage/v1/object/public/media/' + path; st.textContent = 'ویدیو بارگذاری شد.'; clr.hidden = false;
-        } catch (e) { st.textContent = /bucket/i.test(String(e && e.message)) ? 'باکت عمومی «media» ساخته نشده است (schema.sql را اجرا کنید).' : S.errMsg(e); }
+          media = window.SHN_PUBURL('files/media/' + path); st.textContent = 'ویدیو بارگذاری شد.'; clr.hidden = false;
+        } catch (e) { st.textContent = /bucket/i.test(String(e && e.message)) ? 'فضای فایل آماده نیست؛ به مدیر سایت خبر دهید.' : S.errMsg(e); }
       };
     }
     if (kind === 'audio') wireAudio();

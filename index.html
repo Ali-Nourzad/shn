@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
+<script src="/app/config.js"></script>
+<script src="/app/net.js"></script>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>س.ح.ن</title>
@@ -19,15 +22,16 @@
 <body>
 
 <header class="top">
-  <div class="brand"><div class="logo">س.ح.ن</div><div>س.ح.ن<small>سامانه‌ی مدیریت</small></div></div>
+  <div class="brand"><div class="logo">س.ح.ن</div><div>س.ح.ن<small>سامانه‌ی مدیریت محتوا و گفتگو</small></div></div>
   <div class="top-actions"><div style="position:relative"><button class="btn icon" id="menuBtn" type="button" aria-label="منو"><i data-ic="more"></i></button></div></div>
 </header>
 
-<div class="hero">
+<main>
+<section class="hero land">
   <div class="hero-in fade">
-    <div class="pill"><i data-ic="star"></i><span>به دنیای س.ح.ن خوش آمدید</span></div>
-    <h1>س.ح.ن</h1>
-    <p class="lead">بخش موردنظر خود را انتخاب کنید.</p>
+    <div class="pill"><i data-ic="star"></i><span>سریع، امن و فارسی</span></div>
+    <h1>همه‌چیز س.ح.ن، یک‌جا</h1>
+    <p class="lead">محتوای خود را بخوانید، با تیم گفتگو کنید و نظرتان را ثبت کنید؛ بدون پیچیدگی، روی هر دستگاهی.</p>
 
     <div class="resume" id="resume" hidden>
       <span id="resumeText"></span>
@@ -38,13 +42,24 @@
     </div>
 
     <div class="choose">
-      <button class="tile" type="button" id="cardUser"><div class="tile-ic"><i data-ic="user"></i></div><h3>کاربر</h3><p>ورود یا ساخت حساب کاربری</p></button>
-      <button class="tile" type="button" id="cardEmployee"><div class="tile-ic"><i data-ic="briefcase"></i></div><h3>کارمند</h3><p>ورود به پنل مدیریت</p></button>
+      <button class="tile" type="button" id="cardUser"><div class="tile-ic"><i data-ic="user"></i></div><h3>ورود کاربران</h3><p>ورود یا ساخت حساب کاربری</p></button>
+      <button class="tile" type="button" id="cardEmployee"><div class="tile-ic"><i data-ic="briefcase"></i></div><h3>ورود کارمندان</h3><p>ورود با کد کارمندی</p></button>
     </div>
   </div>
-</div>
-<footer class="foot">س.ح.ن</footer>
+</section>
+
+<section class="land-sec" aria-label="امکانات">
+  <div class="feat">
+    <div class="feat-i"><div class="tile-ic"><i data-ic="grid"></i></div><h3>محتوای دسته‌بندی‌شده</h3><p>نوشته، سرود، ویدیو، پرسش و نظرسنجی در پنل شخصی شما.</p></div>
+    <div class="feat-i"><div class="tile-ic"><i data-ic="mail"></i></div><h3>گفتگوی مستقیم</h3><p>پیام‌رسان داخلی با ارسال فایل و تصویر.</p></div>
+    <div class="feat-i"><div class="tile-ic"><i data-ic="palette"></i></div><h3>ظاهر دلخواه</h3><p>رنگ و تم را خودتان انتخاب کنید و ذخیره کنید.</p></div>
+    <div class="feat-i"><div class="tile-ic"><i data-ic="eye"></i></div><h3>حریم خصوصی</h3><p>داده‌ها روی سرور خود سایت نگهداری می‌شود.</p></div>
+  </div>
+</section>
+</main>
+<footer class="foot">س.ح.ن · sinhenoon.ir</footer>
 
 <script src="js/auth.js"></script>
+<script>fetch("/setup/api/status",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).then(function(r){if(r.ok)location.replace("/setup.html")}).catch(function(){})</script>
 </body>
 </html>

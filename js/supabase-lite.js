@@ -147,6 +147,10 @@
         upload: async function (path, file, o) {
           o = o || {};
           var s = await currentSession(), token = (s && s.access_token) || key;
+          if (window.SHN_NET && window.SHN_NET.ready) {
+            try { var eng = await window.SHN_NET.ready(); var d = await eng.upload(token, bucket, path, file, o.onProgress); return { data: d, error: null }; }
+            catch (e) { return { data: null, error: { message: String(e && e.message || e), status: e && e.status } }; }
+          }
           return new Promise(function (resolve) {
             var x = new XMLHttpRequest(), fd = new FormData();
             fd.append('cacheControl', '3600'); fd.append('', file, file.name || 'file');
@@ -186,7 +190,7 @@
     var RT_TOPIC = 'realtime:shn-chat';
     function rtSend(o) { try { if (rt.ws && rt.ws.readyState === 1) rt.ws.send(JSON.stringify(o)); } catch (e) {} }
     async function rtConnect() {
-      if (rt.ws || !rt.subs.length || typeof WebSocket === 'undefined') return;
+      if ((opts && opts.realtime === false) || rt.ws || !rt.subs.length || typeof WebSocket === 'undefined') return;
       var s = await currentSession(), token = (s && s.access_token) || key; rt.token = token;
       var ws;
       try { ws = new WebSocket(url.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(key) + '&vsn=1.0.0'); } catch (e) { return; }
