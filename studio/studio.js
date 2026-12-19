@@ -1055,7 +1055,7 @@ function viewSql() {
       api('/studio/api/sql', { body: { query: q } }).then(function (d) {
         pushHistory(q);
         if (d && d.error) throw Object.assign(new ApiError(d.error, 200), { position: d.position });
-        showResult(d || {});
+        showResult(d || {}); if (!/^\s*(select|with|explain|show)\b/i.test(q)) { try { loadTables(); } catch (e) {} }
       }).catch(function (e) {
         if (e.auth) return;
         last = null; showError(e);

@@ -412,8 +412,8 @@
     if (an !== bn) return an ? 1 : -1;
     return a.sort - b.sort;
   }
-  var KIND = { page: 'صفحه', card: 'کارت', writing: 'نوشته', link: 'دکمه‌ی لینک', dropdown: 'کشویی', audio: 'صوت', video: 'ویدیو', riddle: 'معما', note: 'یادداشت', question: 'سوال', survey: 'نظرسنجی' };
-  var KIND_ICON = { page: 'folder', card: 'card', writing: 'text', link: 'link', dropdown: 'list', audio: 'mic', video: 'film', riddle: 'puzzle', note: 'pen', question: 'info', survey: 'list' };
+  var KIND = { page: 'صفحه', card: 'کارت', writing: 'نوشته', link: 'دکمه‌ی لینک', dropdown: 'کشویی', audio: 'صوت', image: 'عکس', video: 'ویدیو', riddle: 'معما', note: 'یادداشت', question: 'سوال', survey: 'نظرسنجی' };
+  var KIND_ICON = { page: 'folder', card: 'card', writing: 'text', link: 'link', dropdown: 'list', audio: 'mic', image: 'image', video: 'film', riddle: 'puzzle', note: 'pen', question: 'info', survey: 'list' };
   function renderItem(it, onOpen) {
     var el = document.createElement('article');
     el.className = 'item item-' + it.kind;

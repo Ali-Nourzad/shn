@@ -15,25 +15,31 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/landing.css">
 <script src="js/supabase-lite.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/core.js"></script>
 </head>
-<body>
+<body class="lp">
+<div class="lp-prog" id="lpProg"></div>
 
 <header class="top">
   <div class="brand"><div class="logo">س.ح.ن</div><div>س.ح.ن<small>سامانه‌ی مدیریت محتوا و گفتگو</small></div></div>
+  <nav class="lp-nav" aria-label="بخش‌ها"><a href="#features">امکانات</a><a href="#how">نحوه‌ی کار</a><a href="#start">شروع</a></nav>
   <div class="top-actions"><div style="position:relative"><button class="btn icon" id="menuBtn" type="button" aria-label="منو"><i data-ic="more"></i></button></div></div>
 </header>
 
 <main>
-<section class="hero land">
-  <div class="hero-in fade">
-    <div class="pill"><i data-ic="star"></i><span>سریع، امن و فارسی</span></div>
-    <h1>همه‌چیز س.ح.ن، یک‌جا</h1>
-    <p class="lead">محتوای خود را بخوانید، با تیم گفتگو کنید و نظرتان را ثبت کنید؛ بدون پیچیدگی، روی هر دستگاهی.</p>
+<section class="lp-hero" id="lpHero" aria-label="آغاز">
+  <div class="lp-glow"></div>
+  <div class="lp-floor"><div class="lp-grid" id="lpGrid"></div></div>
+  <canvas class="lp-cv" id="lpCv" aria-hidden="true"></canvas>
+  <div class="lp-stage">
+    <span class="lp-pill"><i></i>پلتفرم محتوا، گفتگو و بازخورد</span>
+    <h1 class="lp-h">همه‌ی محتوا و گفتگوی شما، <em>در یک فضای زنده</em></h1>
+    <p class="lp-sub">بخوانید، بشنوید، نمره بدهید و با تیم گفتگو کنید؛ با پنل مدیریتی که هر تغییر را همان لحظه به همه می‌رساند.</p>
 
-    <div class="resume" id="resume" hidden>
+    <div class="resume lp-resume" id="resume" hidden>
       <span id="resumeText"></span>
       <span style="display:flex;gap:8px">
         <button class="btn primary sm" id="resumeGo" type="button"><i data-ic="forward"></i><span>ورود به پنل</span></button>
@@ -41,25 +47,49 @@
       </span>
     </div>
 
-    <div class="choose">
-      <button class="tile" type="button" id="cardUser"><div class="tile-ic"><i data-ic="user"></i></div><h3>ورود کاربران</h3><p>ورود یا ساخت حساب کاربری</p></button>
-      <button class="tile" type="button" id="cardEmployee"><div class="tile-ic"><i data-ic="briefcase"></i></div><h3>ورود کارمندان</h3><p>ورود با کد کارمندی</p></button>
+    <div class="lp-cta" id="start">
+      <button class="lp-btn main" type="button" id="cardUser"><i data-ic="user"></i><span>ورود کاربران</span></button>
+      <button class="lp-btn" type="button" id="cardEmployee"><i data-ic="briefcase"></i><span>ورود کارمندان</span></button>
     </div>
+  </div>
+  <div class="lp-scroll" aria-hidden="true"><i></i></div>
+</section>
+
+<section class="lp-sec" id="features">
+  <span class="lp-eyebrow lp-rv">امکانات</span>
+  <h2 class="lp-rv" style="--d:.05s">هر چه لازم دارید، آماده و یکپارچه</h2>
+  <p class="lp-lead lp-rv" style="--d:.1s">چند نمونه از آنچه داخل پنل‌ها انتظارتان را می‌کشد؛ روی نمونه‌ها بزنید و امتحان کنید.</p>
+  <div class="lp-bento">
+    <article class="lp-card c1 lp-rv"><h3>بازخورد با یک لمس</h3><p>کاربر فقط یکی از سه شکلک را می‌زند. کارمندان میانگین و فهرست نمره‌ها را می‌بینند.</p><div class="lp-demo"><div class="d-faces" id="dFaces"></div></div></article>
+    <article class="lp-card c2 lp-rv" style="--d:.08s"><h3>گفتگوی مستقیم</h3><p>پیام‌رسان داخلی با پشتیبانی و گروه‌ها، همراه عکس، فایل و پیام صوتی.</p><div class="lp-demo d-chat" id="dChat"></div></article>
+    <article class="lp-card c3 lp-rv"><h3>محتوای درخت‌وار</h3><p>پوشه‌ها و محتوا را بسازید و با یک حرکت جابجا کنید.</p>
+      <div class="lp-demo d-tree"><div class="d-node"><i data-ic="folder"></i>سرگرمی</div><div class="d-node k1"><i data-ic="folder"></i>جک‌ها</div><div class="d-node k2 fly"><i data-ic="text"></i>یک نوشته</div><div class="d-node"><i data-ic="folder"></i>آموزشی</div></div></article>
+    <article class="lp-card c4 lp-rv" style="--d:.08s"><h3>ظاهر دلخواه</h3><p>رنگ پنل را خودتان انتخاب کنید (رنگ همین کارت را عوض کنید).</p><div class="lp-demo"><div class="d-theme" id="dTheme"></div></div></article>
+    <article class="lp-card c5 lp-rv" style="--d:.16s"><h3>استودیوی مدیریت داده</h3><p>جدول‌ها، فایل‌ها و پشتیبان‌ها را مثل یک ابزار حرفه‌ای مدیریت کنید.</p>
+      <div class="lp-demo d-db"><div class="h"><span>table</span><span>rows</span><span>size</span></div><div><span>pages</span><span>1192</span><span>1.8 MB</span></div><div><span>messages</span><span>88</span><span>64 KB</span></div><div><span>profiles</span><span>10</span><span>16 KB</span></div></div></article>
   </div>
 </section>
 
-<section class="land-sec" aria-label="امکانات">
-  <div class="feat">
-    <div class="feat-i"><div class="tile-ic"><i data-ic="grid"></i></div><h3>محتوای دسته‌بندی‌شده</h3><p>نوشته، سرود، ویدیو، پرسش و نظرسنجی در پنل شخصی شما.</p></div>
-    <div class="feat-i"><div class="tile-ic"><i data-ic="mail"></i></div><h3>گفتگوی مستقیم</h3><p>پیام‌رسان داخلی با ارسال فایل و تصویر.</p></div>
-    <div class="feat-i"><div class="tile-ic"><i data-ic="palette"></i></div><h3>ظاهر دلخواه</h3><p>رنگ و تم را خودتان انتخاب کنید و ذخیره کنید.</p></div>
-    <div class="feat-i"><div class="tile-ic"><i data-ic="eye"></i></div><h3>حریم خصوصی</h3><p>داده‌ها روی سرور خود سایت نگهداری می‌شود.</p></div>
+<section class="lp-sec" id="how">
+  <span class="lp-eyebrow lp-rv">نحوه‌ی کار</span>
+  <h2 class="lp-rv" style="--d:.05s">سه قدم تا شروع</h2>
+  <p class="lp-lead lp-rv" style="--d:.1s">بدون نصب و بدون پیچیدگی.</p>
+  <div class="lp-steps"><div class="lp-line"></div>
+    <div class="lp-step lp-rv"><b>۱</b><h3>ورود</h3><p>کاربران با ایمیل و رمز، و کارمندان با کد کارمندی وارد می‌شوند.</p></div>
+    <div class="lp-step lp-rv" style="--d:.12s"><b>۲</b><h3>انتخاب بخش</h3><p>هر کس فقط بخش‌هایی را می‌بیند که برایش باز شده است.</p></div>
+    <div class="lp-step lp-rv" style="--d:.24s"><b>۳</b><h3>استفاده و بازخورد</h3><p>محتوا را بخوانید، نمره بدهید و با پشتیبانی گفتگو کنید.</p></div>
   </div>
+</section>
+
+<section class="lp-end lp-rv">
+  <div class="lp-end-in"><h2>آماده‌اید؟</h2><p>همین حالا وارد شوید.</p>
+    <div class="lp-cta"><button class="lp-btn main" type="button" onclick="document.getElementById('cardUser').click()"><i data-ic="user"></i><span>ورود کاربران</span></button><button class="lp-btn" type="button" onclick="document.getElementById('cardEmployee').click()"><i data-ic="briefcase"></i><span>ورود کارمندان</span></button></div></div>
 </section>
 </main>
 <footer class="foot">س.ح.ن · sinhenoon.ir</footer>
 
 <script src="js/auth.js"></script>
+<script src="js/landing.js"></script>
 <script>fetch("/setup/api/status",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).then(function(r){if(r.ok)location.replace("/setup.html")}).catch(function(){})</script>
 </body>
 </html>

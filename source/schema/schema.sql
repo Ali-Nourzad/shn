@@ -930,7 +930,7 @@ grant execute on function public.set_my_theme(jsonb) to authenticated;
 -- قالب‌های جدید صفحه: ویدیو، معما، یادداشت، سوال، نظرسنجی
 alter table public.pages drop constraint if exists pages_kind_check;
 alter table public.pages add constraint pages_kind_check
-  check (kind in ('page','card','writing','link','dropdown','audio','video','riddle','note','question','survey'));
+  check (kind in ('page','card','writing','link','dropdown','audio','image','video','riddle','note','question','survey'));
 
 -- یادداشت‌های کاربران (قالب «یادداشت»): هر کاربر چند یادداشت می‌نویسد؛ کارمندان همه را می‌بینند
 create table if not exists public.user_notes (

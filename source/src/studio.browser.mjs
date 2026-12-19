@@ -2,7 +2,7 @@ import { db, asRole, qi } from './db.browser.mjs';
 import { HttpError, readJson, send, claimsOf } from './util.browser.mjs';
 import * as s3 from './s3.mjs';
 import { uploadObject, objKey, mimeOf } from './storage.browser.mjs';
-import { publishSnapshot, listBackups, deleteBackup } from './engine.mjs';
+import { publishSnapshot, listBackups, deleteBackup, runSql } from './engine.mjs';
 
 const started = Date.now();
 const SCHEMAS_ROOT = ['public', 'auth', 'storage'];
@@ -199,7 +199,7 @@ export async function handleStudio(req, res, url) {
     if (!q) throw new HttpError(400, 'کوئری خالی است');
     const t0 = Date.now();
     try {
-      const rs = await db.exec(q);
+      const rs = await runSql(q);
       const r = rs[rs.length - 1] || { rows: [], fields: [] };
       return send(res, 200, { rows: r.rows, fields: (r.fields || []).map((f) => f.name), rowCount: r.rows.length || r.affectedRows || 0, command: r.fields && r.fields.length ? 'SELECT' : 'OK', ms: Date.now() - t0 });
     } catch (e) {

@@ -64,12 +64,23 @@
       })(i);
     }
     fi.onchange = async function () {
-      var f = fi.files[0]; if (!f) return;
+      var f = fi.files[0]; if (!f) return; fi.value = '';
       if (!/^image\//.test(f.type)) { st.textContent = 'فقط فایل تصویری انتخاب کنید.'; return; }
-      st.textContent = 'در حال آماده‌سازی…';
-      var fr = new FileReader();
-      fr.onload = async function () { try { val = await rasterize(fr.result, 900); st.textContent = 'تصویر آماده است.'; draw(); } catch (e) { st.textContent = e.message === 'big' ? 'حجم تصویر بعد از کوچک‌سازی هم زیاد است؛ عکس دیگری انتخاب کنید.' : 'این تصویر خوانده نشد.'; } };
-      fr.readAsDataURL(f); fi.value = '';
+      if (f.size > 25 * 1024 * 1024) { st.textContent = 'حجم عکس بیش از ۲۵ مگابایت است.'; return; }
+      st.textContent = 'در حال بارگذاری…';
+      /* مثل ویدیو: خود فایل در فضای فایل ذخیره می‌شود (بدون کاهش کیفیت)؛ اگر نشد، نسخه‌ی کوچک‌شده داخل دیتابیس */
+      try {
+        var ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
+        var path = 'i/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+        var up = await sb.storage.from('media').upload(path, f, { onProgress: function (p) { st.textContent = 'در حال بارگذاری… ' + S.toFa(Math.round(p * 100)) + '٪'; } });
+        if (up && up.error) throw up.error;
+        val = window.SHN_PUBURL('files/media/' + path); st.textContent = 'عکس بارگذاری شد.'; draw();
+      } catch (e) {
+        st.textContent = 'بارگذاری مستقیم نشد؛ نسخه‌ی کوچک‌شده ذخیره می‌شود…';
+        var fr = new FileReader();
+        fr.onload = async function () { try { val = await rasterize(fr.result, 900); st.textContent = 'تصویر آماده است.'; draw(); } catch (e2) { st.textContent = 'حجم تصویر زیاد است.'; } };
+        fr.readAsDataURL(f);
+      }
     };
     url.oninput = function () { var v = url.value.trim(); if (!v) { if (/^https?:/i.test(val)) { val = ''; draw(); } return; } val = v; var u = S.safeUrl(v); st.textContent = u ? '' : 'نشانی باید با http یا https شروع شود.'; if (u) { var im = prev.querySelector('img'); if (im) im.src = u; else { var n = prev.querySelector('.none'); if (n) n.outerHTML = '<img alt="" src="' + S.esc(u) + '">'; } } };
     node.appendChild(fi); draw();
@@ -82,6 +93,7 @@
     ['link', 'دکمه‌ی لینک', 'دکمه‌ای که یک نشانی را باز می‌کند'],
     ['dropdown', 'منوی کشویی', 'فهرستی از گزینه‌ها که باز و بسته می‌شود'],
     ['audio', 'صوت', 'ضبط با میکروفون یا انتخاب فایل'],
+    ['image', 'عکس', 'یک عکس از دستگاه یا لینک؛ با توضیح اختیاری'],
     ['video', 'ویدیو', 'بارگذاری فایل ویدیو یا لینک (آپارات، یوتیوب، فایل mp4)'],
     ['riddle', 'معما', 'صورت معما و جواب؛ جواب اول پنهان است و کاربر با دکمه می‌بیند'],
     ['note', 'یادداشت', 'کاربر چیزی می‌نویسد و ثبت می‌کند؛ شما همه‌ی یادداشت‌ها را می‌بینید'],
@@ -145,14 +157,22 @@
   /* یک ردیف از محتوای داخل صفحه */
   function row(it, i, list) {
     var el = document.createElement('div'); el.className = 'item ed fade';
-    var prev = it.kind === 'link' ? it.url : it.kind === 'dropdown' ? (it.options || []).join('، ') : it.kind === 'audio' ? (it.media ? 'فایل صوتی ذخیره شده' : 'بدون فایل') : it.kind === 'video' ? (it.media || it.url || 'بدون ویدیو') : it.kind === 'riddle' ? 'جواب: ' + (it.body || '') : it.kind === 'survey' ? S.toFa((it.options || []).length) + ' سوال' : it.body;
+    var prev = it.kind === 'link' ? it.url : it.kind === 'dropdown' ? (it.options || []).join('، ') : it.kind === 'audio' ? (it.media ? 'فایل صوتی ذخیره شده' : 'بدون فایل') : it.kind === 'image' ? (it.image ? 'عکس ذخیره شده' : 'بدون عکس') : it.kind === 'video' ? (it.media || it.url || 'بدون ویدیو') : it.kind === 'riddle' ? 'جواب: ' + (it.body || '') : it.kind === 'survey' ? S.toFa((it.options || []).length) + ' سوال' : it.body;
     var st = E.stats && E.stats[it.id], pic = S.safeUrl(it.image, true);
     el.innerHTML = (pic ? '<img class="item-thumb" alt="" loading="lazy" src="' + S.esc(pic) + '">' : '<div class="item-ic">' + ic(it.kind === 'page' ? (it.icon || 'folder') : S.KIND_ICON[it.kind]) + '</div>') + '<div class="item-main"><div class="kind">' + S.esc(S.KIND[it.kind]) + '</div><h3>' + (it.num !== null && it.num !== undefined ? '<span class="num">' + S.toFa(it.num) + '</span>' : '') + S.esc(it.title) + '</h3>' +
       (prev ? '<div class="prev">' + S.esc(String(prev)) + '</div>' : '') + '</div>' +
       '<div class="tools">' + (it.kind !== 'page' ? '<button class="btn sm" data-a="rt" type="button" title="نمره‌ها">' + (st ? S.faceSvg(S.faceOfAvg(st.total / st.cnt), 18) + '<span>' + S.toFa((st.total / st.cnt).toFixed(1)) + ' (' + S.toFa(st.cnt) + ')</span>' : '<span class="muted">بدون نمره</span>') + '</button>' : '') + (it.kind === 'note' || it.kind === 'question' || it.kind === 'survey' ? '<button class="btn sm" data-a="res" type="button">' + ic('list') + '<span>پاسخ‌ها</span></button>' : '') + (it.kind === 'page' ? '<a class="btn sm" href="#/pages/' + it.id + '">' + ic('forward') + '<span>باز کردن</span></a>' : '') +
       (it.num !== null && it.num !== undefined ? '' : '<button class="btn sm icon ghost" data-a="up" aria-label="بالا" type="button">' + ic('up') + '</button><button class="btn sm icon ghost" data-a="down" aria-label="پایین" type="button">' + ic('down') + '</button>') +
-      '<button class="btn sm icon" data-a="edit" aria-label="ویرایش" type="button">' + ic('edit') + '</button><button class="btn sm icon danger" data-a="del" aria-label="حذف" type="button">' + ic('trash') + '</button></div>';
+      '<button class="btn sm icon" data-a="mv" aria-label="جابجایی" title="جابجایی به پوشه‌ی دیگر" type="button">' + ic('share') + '</button>' + '<button class="btn sm icon" data-a="edit" aria-label="ویرایش" type="button">' + ic('edit') + '</button><button class="btn sm icon danger" data-a="del" aria-label="حذف" type="button">' + ic('trash') + '</button></div>';
     wireRow(el, it, i, list);
+    el.draggable = true;
+    el.addEventListener('dragstart', function (e) { dragId = it.id; try { e.dataTransfer.setData('text/plain', it.id); e.dataTransfer.effectAllowed = 'move'; } catch (x) {} el.classList.add('dragging'); });
+    el.addEventListener('dragend', function () { dragId = null; el.classList.remove('dragging'); });
+    if (it.kind === 'page') {
+      el.addEventListener('dragover', function (e) { if (dragId && dragId !== it.id) { e.preventDefault(); el.classList.add('drop'); } });
+      el.addEventListener('dragleave', function () { el.classList.remove('drop'); });
+      el.addEventListener('drop', function (e) { e.preventDefault(); el.classList.remove('drop'); if (dragId && dragId !== it.id) moveItem(dragId, it.id); });
+    }
     return el;
   }
   function wireRow(el, it, i, list) {
@@ -161,6 +181,7 @@
         e.preventDefault(); e.stopPropagation();
         var a = b.dataset.a;
         if (a === 'edit') return editor(it.kind, it, it.parent_id);
+        if (a === 'mv') return moveModal(it);
         if (a === 'res') return resultsModal(it);
         if (a === 'rt') return ratingsModal(it);
         if (a === 'del') {
@@ -177,6 +198,72 @@
       };
     });
   }
+
+  /* ---------- جابجایی آیتم‌ها بین پوشه‌ها ---------- */
+  var dragId = null;
+  function isInside(id, ancestorId) { var n = E.byId(id), g = 0; while (n && g++ < 30) { if (n.id === ancestorId) return true; n = n.parent_id ? E.byId(n.parent_id) : null; } return false; }
+  function descendantsByLevel(id) {
+    var levels = [], cur = [id];
+    for (var g = 0; g < 30; g++) { var nx = []; cur.forEach(function (x) { E.kids(x).forEach(function (k) { nx.push(k.id); }); }); if (!nx.length) break; levels.push(nx); cur = nx; }
+    return levels;
+  }
+  async function moveItem(srcId, targetId) {
+    var it = E.byId(srcId); if (!it) return;
+    var tgt = targetId ? E.byId(targetId) : null;
+    if (targetId && !tgt) return S.toast('مقصد پیدا نشد.', 'error');
+    if (tgt && tgt.kind !== 'page') return S.toast('فقط داخل پوشه می‌شود جابجا کرد.', 'error');
+    if (targetId && isInside(targetId, srcId)) return S.toast('یک پوشه را نمی‌شود داخل خودش یا زیرمجموعه‌اش برد.', 'error');
+    if (!targetId && it.kind !== 'page') return S.toast('فقط پوشه‌ها می‌توانند در سطح اول (بخش) باشند.', 'error');
+    if ((it.parent_id || null) === (targetId || null)) return S.toast('همین حالا در همین پوشه است.', 'info');
+    var oldParent = it.parent_id || null, oldNum = it.num, hadNum = oldNum !== null && oldNum !== undefined;
+    var sib = E.kids(targetId || null), maxNum = 0; sib.forEach(function (x) { if (x.num !== null && x.num !== undefined && x.num > maxNum) maxNum = x.num; });
+    var r = await sb.from('pages').update({ parent_id: targetId || null, num: null, sort: Date.now() }).eq('id', it.id);
+    if (r.error) return S.toast(S.errMsg(r.error), 'error');
+    /* «بخش» زیرمجموعه‌ها هم عوض می‌شود (هر سطح در یک درخواست؛ تریگر از روی پدر درستش می‌کند) */
+    var levels = descendantsByLevel(it.id);
+    for (var i = 0; i < levels.length; i++) {
+      var rr = await sb.from('pages').update({ root_id: it.id }).in('id', levels[i]);
+      if (rr.error) { S.toast(S.errMsg(rr.error), 'error'); break; }
+    }
+    /* شماره‌ی آیتم: در مقصد آخرین شماره می‌شود و جای خالی مبدأ بسته می‌شود */
+    if (hadNum) {
+      await sb.from('pages').update({ num: maxNum + 1, sort: (maxNum + 1) * 1000 }).eq('id', it.id);
+      if (oldParent) {
+        var rest = E.kids(oldParent).filter(function (x) { return x.id !== it.id && x.num !== null && x.num !== undefined && x.num > oldNum; }).sort(function (a, b) { return a.num - b.num; });
+        for (var k = 0; k < rest.length; k++) await sb.from('pages').update({ num: rest[k].num - 1, sort: (rest[k].num - 1) * 1000 }).eq('id', rest[k].id);
+      }
+    }
+    S.toast('«' + (it.title || S.KIND[it.kind]) + '» جابجا شد.', 'success');
+    E.render();
+  }
+  function moveModal(it) {
+    var w = document.createElement('div'); w.className = 'mv-box';
+    var cur = it.parent_id || null, chosen = undefined, modal;
+    function order(parent, out, d) { E.kids(parent).forEach(function (k) { if (k.kind === 'page' && k.id !== it.id) { out.push([k, d]); order(k.id, out, d + 1); } }); return out; }
+    var list = order(null, [], 0);
+    w.innerHTML = '<p class="mv-hint">«' + S.esc(it.title || S.KIND[it.kind]) + '» را به کدام پوشه ببرم؟ دسترسی کاربران بر اساس «بخش» است؛ بعد از جابجایی، دسترسی بخشِ مقصد اعمال می‌شود.</p>' +
+      '<input class="input" id="mvQ" placeholder="جستجوی پوشه…" autocomplete="off"><div class="mv-list" id="mvL"></div>';
+    var L = w.querySelector('#mvL');
+    var okB = document.createElement('button'); okB.type = 'button'; okB.className = 'btn primary'; okB.disabled = true; okB.innerHTML = ic('check') + '<span>جابجا کن</span>';
+    var noB = document.createElement('button'); noB.type = 'button'; noB.className = 'btn ghost'; noB.textContent = 'انصراف';
+    function draw() {
+      var q = w.querySelector('#mvQ').value.trim(), h = '';
+      if (it.kind === 'page' && !q) h += '<button type="button" class="mv-row' + (chosen === null ? ' on' : '') + '" data-id=""><span class="mv-ic">' + ic('home') + '</span><b>سطح اول (به‌عنوان بخش مستقل)</b>' + (cur === null ? '<em>همین‌جا</em>' : '') + '</button>';
+      list.forEach(function (x) {
+        var p = x[0]; if (q && (p.title || '').indexOf(q) < 0) return;
+        h += '<button type="button" class="mv-row' + (chosen === p.id ? ' on' : '') + '" data-id="' + p.id + '" style="padding-inline-start:' + (12 + (q ? 0 : x[1] * 18)) + 'px"><span class="mv-ic">' + ic(p.icon || 'folder') + '</span><b>' + S.esc(p.title || 'بدون عنوان') + '</b>' + (cur === p.id ? '<em>همین‌جا</em>' : '') + '</button>';
+      });
+      L.innerHTML = h || '<div class="empty">پوشه‌ای پیدا نشد.</div>';
+      L.querySelectorAll('.mv-row').forEach(function (b) { b.onclick = function () { chosen = b.dataset.id || null; okB.disabled = false; draw(); }; });
+    }
+    w.querySelector('#mvQ').oninput = draw;
+    modal = S.modal({ title: 'جابجایی', body: w });
+    if (modal.foot) { modal.foot.appendChild(noB); modal.foot.appendChild(okB); }
+    noB.onclick = function () { modal.close(); };
+    okB.onclick = function () { if (chosen === undefined) return; modal.close(); moveItem(it.id, chosen); };
+    draw();
+  }
+
 
   /* نمره‌های کاربران به یک محتوا */
   async function ratingsModal(it) {
@@ -255,7 +342,7 @@
     else f += '<div class="field"><label>توضیح <span class="muted">(اختیاری)</span></label><textarea id="eB" style="min-height:76px"></textarea></div>';
     if (!isRoot) f += '<div class="field"><label>شماره <span class="muted">(اختیاری)</span></label><input id="eN" inputmode="numeric" autocomplete="off" placeholder="مثلاً ۲۴" style="max-width:160px"><div class="hint">با شماره می‌توانید مثلاً «جک ۲۴» را بسازید؛ آیتم‌های شماره‌دار به ترتیب شماره چیده می‌شوند و عنوانشان می‌تواند خالی باشد.</div></div>';
     if (kind === 'page') f += '<div class="field"><label>آیکون</label><div class="icon-pick" id="eI"></div></div><div id="eImgBox"></div>';
-    if (kind === 'card') f += '<div id="eImgBox"></div>';
+    if (kind === 'card' || kind === 'image') f += '<div id="eImgBox"></div>';
     if (kind === 'link') f += '<div class="field"><label>نشانی لینک</label><input id="eU" type="url" placeholder="https://..."></div>';
     if (kind === 'dropdown') f += '<div class="field"><label>گزینه‌ها (هر گزینه در یک خط)</label><textarea id="eO" style="min-height:130px"></textarea></div>';
     if (kind === 'question') f += '<div class="field"><label>گزینه‌ها <span class="muted">(اختیاری، هر گزینه در یک خط)</span></label><textarea id="eO" style="min-height:100px"></textarea><div class="hint">اگر گزینه‌ای ننویسید، کاربر پاسخ را تایپ می‌کند.</div></div>';
@@ -271,7 +358,7 @@
     var icon = item ? item.icon : 'folder';
     if (opts.num !== undefined && $$('#eN')) $$('#eN').value = S.toFa(opts.num);
     if (item && $$('#eN') && item.num !== null && item.num !== undefined) $$('#eN').value = S.toFa(item.num);
-    if ($$('#eImgBox')) { imgPick = imagePicker(item ? item.image : '', kind === 'page' ? 'تصویر صفحه (جای آیکون نمایش داده می‌شود)' : 'تصویر'); $$('#eImgBox').appendChild(imgPick.node); }
+    if ($$('#eImgBox')) { imgPick = imagePicker(item ? item.image : '', kind === 'page' ? 'تصویر صفحه (جای آیکون نمایش داده می‌شود)' : kind === 'image' ? 'عکس' : 'تصویر'); $$('#eImgBox').appendChild(imgPick.node); }
     if (item) {
       $$('#eT').value = item.title; $$('#eB').value = item.body || '';
       if ($$('#eU')) $$('#eU').value = item.url || '';
@@ -364,7 +451,7 @@
       var row = { title: title, body: $$('#eB').value.trim() };
       if ($$('#eN')) row.num = num;
       if (kind === 'page') row.icon = icon;
-      if (imgPick) { if (!imgPick.valid()) return err('نشانی تصویر باید با http یا https شروع شود.'); row.image = imgPick.get(); }
+      if (imgPick) { if (!imgPick.valid()) return err('نشانی تصویر باید با http یا https شروع شود.'); row.image = imgPick.get(); if (kind === 'image' && !row.image) return err('یک عکس انتخاب کنید.'); }
       if (kind === 'link') { var u = $$('#eU').value.trim(); if (!S.safeUrl(u)) return err('نشانی لینک معتبر نیست (با https:// شروع شود).'); row.url = u; }
       if (kind === 'question') row.options = $$('#eO').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
       if (kind === 'video') {

@@ -51,15 +51,18 @@ function deleteIdb() {
   return new Promise((res) => { const q = indexedDB.deleteDatabase('/pglite/' + DBNAME); q.onsuccess = q.onerror = q.onblocked = () => res(); });
 }
 
-async function openDatabase() {
+async function getRemoteMeta() {
+  /* اگر ارتباط با سطل خراب باشد، خطا می‌دهیم تا بی‌صدا با دیتابیس خالی شروع نکنیم */
+  try { const t = await s3.get('snapshot/meta.json'); return t ? JSON.parse(t) : null; }
+  catch (e) { throw new Error('ارتباط با سطل آروان برقرار نشد (کلیدها، نام سطل یا CORS را بررسی کنید): ' + e.message); }
+}
+async function openDatabase(meta) {
   const seedVer = cfg().seedVersion || '1';
-  let fresh = ls.get('shn-init') !== seedVer;
-  let meta = null;
+  const fresh = ls.get('shn-init') !== seedVer;
   let dataBlob = null;
   if (fresh) {
     say('در حال آماده‌سازی پایگاه داده (بار اول چند ثانیه طول می‌کشد)…');
-    try { const t = await s3.get('snapshot/meta.json'); if (t) meta = JSON.parse(t); } catch (e) { console.warn('snapshot meta', e); }
-    if (meta) { dataBlob = await s3.get('snapshot/db.tgz', 'blob'); }
+    if (meta) dataBlob = await s3.get('snapshot/db.tgz', 'blob');
     if (!dataBlob) dataBlob = await fetchBlob('/app/seed.tgz');
     await deleteIdb();
   }
@@ -75,21 +78,25 @@ async function openDatabase() {
     try { applied = new Set(JSON.parse(ls.get('shn-applied') || '[]')); } catch { applied = new Set(); }
     lastTs = +ls.get('shn-last') || 0;
   }
-  return d;
+  return { d, fresh };
 }
+async function userCount() { return Number((await db.query('select count(*)::int c from auth.users')).rows[0].c); }
 
 /* ---------- ارسال تغییرات محلی به S3 ---------- */
+async function writeLog(entries, tag) {
+  ownTs = Math.max(Date.now(), ownTs + 1);
+  const key = `log/${pad(ownTs)}-${CID}-${tag}.json`;
+  await s3.put(key, JSON.stringify(entries), { contentType: 'application/json' });
+  markApplied(key);
+}
 let flushing = Promise.resolve();
 export function flush() {
   flushing = flushing.then(async () => {
     const r = await db.query('select seq, tbl, op, data from public.__changes order by seq');
     if (!r.rows.length) return;
     const last = r.rows[r.rows.length - 1].seq;
-    ownTs = Math.max(Date.now(), ownTs + 1);
-    const key = `log/${pad(ownTs)}-${CID}-${last}.json`;
-    await s3.put(key, JSON.stringify(r.rows.map((x) => [x.tbl, x.op, x.data])), { contentType: 'application/json' });
+    await writeLog(r.rows.map((x) => [x.tbl, x.op, x.data]), last);
     await db.query('delete from public.__changes where seq <= $1', [last]);
-    markApplied(key);
   }).catch((e) => { console.warn('[sync] flush', e.message); });
   return flushing;
 }
@@ -113,7 +120,20 @@ async function pkOf(tx, schema, table) {
   }
   return pkCache[k];
 }
+async function runReplica(sql) {
+  await db.transaction(async (tx) => { await tx.exec('set local session_replication_role = replica'); await tx.exec(sql); });
+  for (const k in pkCache) delete pkCache[k];
+  await ensureCapture(); invalidateCatalog();
+}
 async function applyChanges(changes) {
+  let buf = [];
+  for (const c of changes) {
+    if (c[0] === '__sql') { if (buf.length) await applyData(buf); buf = []; await runReplica(c[2].sql); }
+    else buf.push(c);
+  }
+  if (buf.length) await applyData(buf);
+}
+async function applyData(changes) {
   await db.transaction(async (tx) => {
     await tx.exec('set local session_replication_role = replica');
     for (const [full, op, data] of changes) {
@@ -151,6 +171,30 @@ export async function poll() {
     if (n) invalidateCatalog();
   } catch (e) { console.warn('[sync] poll', e.message); }
   polling = false;
+}
+
+/* ---------- ثبت تغییر برای جدول‌های تازه + اجرای SQL مدیر ---------- */
+const ATTACH_SQL = `create or replace function public.__attach() returns void language plpgsql as $f$
+declare r record;
+begin
+  for r in select table_schema s, table_name t from information_schema.tables
+    where table_type = 'BASE TABLE' and ((table_schema = 'public' and table_name not like '\\_\\_%') or (table_schema = 'auth' and table_name in ('users','identities')) or (table_schema = 'storage' and table_name in ('buckets','objects')))
+      and not exists (select 1 from pg_trigger g where g.tgrelid = (quote_ident(table_schema) || '.' || quote_ident(table_name))::regclass and g.tgname = '__cap')
+  loop
+    execute format('create trigger __cap after insert or update or delete on %I.%I for each row execute function public.__cap()', r.s, r.t);
+  end loop;
+end $f$; select public.__attach();`;
+async function ensureCapture() { await db.exec(ATTACH_SQL); }
+export async function runSql(q) {
+  const stripped = q.replace(/'(?:[^']|'')*'/g, "''").replace(/--[^\n]*/g, '');
+  const ddl = /\b(create|alter|drop|truncate|grant|revoke|reindex|comment\s+on)\b/i.test(stripped);
+  if (!ddl) { const rs = await db.exec(q); flush(); return rs; }
+  await flush();
+  const rs = await db.transaction(async (tx) => { await tx.exec('set local session_replication_role = replica'); return tx.exec(q); });
+  for (const k in pkCache) delete pkCache[k];
+  await ensureCapture(); invalidateCatalog();
+  try { await writeLog([['__sql', 'X', { sql: q }]], 'ddl'); } catch (e) { console.warn('[sync] ddl log', e.message); }
+  return rs;
 }
 
 /* ---------- نسخه‌ی کامل (snapshot) و پشتیبان ---------- */
@@ -239,8 +283,21 @@ export function start() {
     try {
       if (!cfg() || !cfg().accessKey || /PUT_YOUR/.test(cfg().accessKey)) throw new Error('فایل app/config.js پر نشده است (کلید و نام سطل آروان).');
       await takeLock();
-      await openDatabase();
+      const meta = await getRemoteMeta();
+      const { fresh } = await openDatabase(meta);
       invalidateCatalog();
+      try { await ensureCapture(); } catch (e) { console.warn('capture', e.message); }
+      try { await db.exec("alter table public.pages drop constraint if exists pages_kind_check; alter table public.pages add constraint pages_kind_check check (kind in ('page','card','writing','link','dropdown','audio','image','video','riddle','note','question','survey'))"); } catch (e) { console.warn('kind-migrate', e.message); }
+      if (!fresh) {
+        const n = await userCount();
+        /* دستگاهی که قبل از ورود داده باز شده و خالی مانده: از نسخه‌ی کامل سطل دوباره بارگیری می‌شود */
+        if (meta && n === 0) {
+          let tried = false; try { tried = sessionStorage.getItem('shn-retry') === '1'; sessionStorage.setItem('shn-retry', '1'); } catch {}
+          if (!tried) { ls.set('shn-init', ''); say('در حال دریافت داده‌ها از سطل…'); try { await db.close(); } catch {} location.reload(); await new Promise(() => {}); }
+        }
+        /* دستگاهی که داده دارد ولی نسخه‌ی کامل روی سطل نیست (مثلاً آپلود قبلی ناموفق بود) */
+        if (!meta && n > 0) publishSnapshot(false).catch((e) => console.warn('[sync] snapshot', e.message));
+      }
       hideSay();
       poll();
       setInterval(() => { if (!document.hidden) poll(); }, 3000);

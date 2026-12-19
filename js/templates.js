@@ -33,6 +33,13 @@
     box.innerHTML = h + '</div>';
   };
 
+  T.image = function (it, box) {
+    var u = S.safeUrl(it.image, true), b = br(it.body || '');
+    var h = '<div class="item-main">' + ((it.title || it.num !== null && it.num !== undefined) ? '<h3>' + numB(it) + esc(it.title) + '</h3>' : '') + (b ? '<p>' + b + '</p>' : '');
+    h += u ? '<a class="pic" href="' + esc(u) + '" target="_blank" rel="noopener"><img loading="lazy" alt="' + esc(it.title || 'عکس') + '" src="' + esc(u) + '"></a>' : '<span class="badge muted">عکسی ثبت نشده است</span>';
+    box.innerHTML = h + '</div>';
+  };
+
   /* ---------- معما: صورت‌مسئله و جواب پنهان ---------- */
   T.riddle = function (it, box) {
     box.innerHTML = '<div class="item-main"><h3 class="rid-q">' + numB(it) + esc(it.title) + '</h3>' +
