@@ -3,8 +3,8 @@
 @font-face{font-family:'YekanBakh';src:url('../fonts/YekanBakh-Medium.ttf') format('truetype');font-weight:100 900;font-style:normal;font-display:swap}
 @font-face{font-family:'Lalezar';src:url('../fonts/Lalezar-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
 :root{
-  --accent:hsl(263 85% 65%);--accent-ink:#fff;--soft:hsla(263,85%,65%,.16);
-  --bg:hsl(263 22% 8%);--card:hsl(263 18% 12.5%);--card2:hsl(263 18% 16%);--border:hsl(263 16% 24%);
+  --accent:hsl(37 76% 64%);--accent-ink:#14151d;--soft:hsla(37,76%,64%,.16);--hue:37;
+  --bg:hsl(37 22% 8%);--card:hsl(37 18% 12.5%);--card2:hsl(37 18% 16%);--border:hsl(37 16% 24%);
   --text:#f4f4f8;--muted:#a3a6b8;--ok:#35d399;--warn:#f5b73d;--bad:#ff5d6c;
   --r:16px;--font:'YekanBakh',Tahoma,sans-serif;--font-d:'Lalezar','YekanBakh',Tahoma,sans-serif;
 }
@@ -630,3 +630,9 @@ select option,.pv-bar select option{background:#fff;color:#111}
 .mv-ic .i{width:16px;height:16px}
 .item .pic{display:block;margin-top:8px;border-radius:12px;overflow:hidden}
 .item .pic img{display:block;width:100%;max-height:520px;object-fit:contain;background:rgba(127,127,127,.08)}
+
+.menu{max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain}
+.pal-save{flex-direction:column;align-items:stretch}
+.pal-btns{width:100%}
+.pal-btns .btn{flex:1 1 140px;white-space:normal;min-width:0;line-height:1.5;padding-block:8px;height:auto}
+.menu .btn{max-width:100%}

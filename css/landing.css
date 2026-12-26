@@ -5,7 +5,7 @@ body.lp .top{background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-fi
 .lp-nav{display:flex;gap:4px;margin-inline:auto}
 .lp-nav a{padding:8px 14px;border-radius:10px;color:var(--muted);font-size:14px;transition:color .2s,background .2s}
 .lp-nav a:hover{color:var(--text);background:var(--soft)}
-.lp-prog{position:fixed;top:0;inset-inline:0;height:3px;z-index:60;transform-origin:right;transform:scaleX(0);background:linear-gradient(90deg,var(--accent),hsl(calc(var(--hue,263) + 60) 90% 65%))}
+.lp-prog{position:fixed;top:0;inset-inline:0;height:3px;z-index:60;transform-origin:right;transform:scaleX(0);background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 50%,#fff))}
 
 /* ---- قهرمان ---- */
 .lp-hero{position:relative;min-height:calc(100svh - 70px);display:grid;grid-template-rows:1fr auto;overflow:hidden;isolation:isolate}
@@ -22,7 +22,7 @@ body.lp .top{background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-fi
 .lp-pill i{width:8px;height:8px;border-radius:50%;background:#35d07f;box-shadow:0 0 0 0 #35d07f88;animation:lp-pulse 2s infinite}
 @keyframes lp-pulse{70%{box-shadow:0 0 0 9px #35d07f00}100%{box-shadow:0 0 0 0 #35d07f00}}
 .lp-h{font-size:clamp(26px,4.6vw,46px);line-height:1.45;margin:0;max-width:820px}
-.lp-h em{font-style:normal;background:linear-gradient(90deg,var(--accent),hsl(calc(var(--hue,263) + 70) 95% 70%));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lp-h em{font-style:normal;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 80%,#000),var(--accent) 45%,color-mix(in srgb,var(--accent) 45%,#fff));-webkit-background-clip:text;background-clip:text;color:transparent}
 .lp-sub{color:var(--muted);max-width:560px;line-height:2;margin:0;font-size:15px}
 .lp-cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:6px}
 .lp-btn{position:relative;display:inline-flex;align-items:center;gap:10px;padding:14px 26px;border-radius:16px;border:1px solid var(--border);background:color-mix(in srgb,var(--card) 80%,transparent);color:var(--text);font:inherit;font-size:16px;cursor:pointer;transition:border-color .2s,box-shadow .2s;will-change:transform}
@@ -108,3 +108,9 @@ body.lp .top{background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-fi
   .lp-grid,.lp-pill i,.lp-scroll i,.d-typing i,.d-node.fly{animation:none}
   .lp-rv{opacity:1;transform:none;transition:none}
 }
+
+.lp-pick{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:10px 0 0;font-size:12px;color:var(--muted)}
+.lp-pick .sw{width:20px;height:20px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;transition:transform .15s}
+.lp-pick .sw:hover{transform:scale(1.2)}.lp-pick .sw.on{border-color:var(--text)}
+.lp-pick .sw.auto{background:conic-gradient(var(--accent),#fff,var(--accent));}
+.lp-pick input[type=color]{width:24px;height:24px;border:0;padding:0;background:none;cursor:pointer}

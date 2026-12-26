@@ -5,7 +5,7 @@
   var nativeFetch = window.fetch.bind(window);
   var engine = null;
   function ready() {
-    if (!engine) engine = import('/app/engine.js').then(function (m) { return m.start(); });
+    if (!engine) engine = import('/app/engine.js?v=48').then(function (m) { return m.start(); });
     return engine;
   }
   window.fetch = function (input, init) {

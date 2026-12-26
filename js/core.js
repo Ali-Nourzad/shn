@@ -138,10 +138,10 @@
   /* ---------- تم ---------- */
   /* یک مجموعه‌رنگ برای هر سه کار (رنگ اصلی، پس‌زمینه، نوشته) */
   var COLORS = [
-    { n: 'بنفش', h: 263, s: 85, l: 65 }, { n: 'ارغوانی', h: 290, s: 70, l: 60 }, { n: 'صورتی', h: 330, s: 80, l: 62 }, { n: 'قرمز', h: 0, s: 78, l: 58 },
+    { n: 'طلایی (لوگو)', h: 37, s: 76, l: 65 }, { n: 'ارغوانی', h: 290, s: 70, l: 60 }, { n: 'صورتی', h: 330, s: 80, l: 62 }, { n: 'قرمز', h: 0, s: 78, l: 58 },
     { n: 'نارنجی', h: 25, s: 90, l: 55 }, { n: 'زرد', h: 48, s: 95, l: 55 }, { n: 'لیمویی', h: 85, s: 70, l: 52 }, { n: 'سبز', h: 145, s: 60, l: 48 },
     { n: 'فیروزه‌ای', h: 175, s: 75, l: 45 }, { n: 'آبی یخی', h: 195, s: 65, l: 72 }, { n: 'آبی', h: 215, s: 85, l: 60 }, { n: 'نیلی', h: 235, s: 75, l: 62 },
-    { n: 'قهوه‌ای', h: 25, s: 45, l: 42 }, { n: 'خاکستری', h: 220, s: 8, l: 65 }, { n: 'سفید', h: 0, s: 0, l: 100, fixed: 100 }, { n: 'مشکی', h: 0, s: 0, l: 0, fixed: 0 }
+    { n: 'قهوه‌ای', h: 25, s: 45, l: 42 }, { n: 'خاکستری', h: 220, s: 8, l: 65 }, { n: 'سفید', h: 0, s: 0, l: 100, fixed: 100 }, { n: 'مشکی', h: 0, s: 0, l: 0, fixed: 0 }, { n: 'بنفش', h: 263, s: 85, l: 65 }
   ];
   var ACC_ADJ = [18, -5, 0, -12, -20];
   var BG_L = [6, 13, 26, 86, 96];            /* تیره → روشن */
@@ -175,6 +175,7 @@
     else { bh = A.h; bs = Math.min(A.s, 22); bgL = 8; }
     if (light && A.fixed === undefined && al > 60) al = Math.min(al, 48);
     r.setProperty('--accent', 'hsl(' + A.h + ' ' + A.s + '% ' + al + '%)');
+    r.setProperty('--hue', String(A.h));
     r.setProperty('--accent-ink', al > 60 ? '#14151d' : '#ffffff');
     r.setProperty('--soft', 'hsla(' + A.h + ',' + A.s + '%,' + al + '%,.16)');
     var cs = Math.min(bs, 28);
@@ -197,6 +198,7 @@
     document.documentElement.classList.toggle('light', light);
     r.colorScheme = light ? 'light' : 'dark';
     try { localStorage.setItem('shn_theme2', JSON.stringify(theme)); } catch (e) {}
+    try { document.dispatchEvent(new CustomEvent('shn:theme')); } catch (e) {}
     document.querySelectorAll('[data-tcolor]').forEach(function (b) { var k = b.getAttribute('data-tcolor'); b.style.background = cssOf(k); });
     document.querySelectorAll('.pal2').forEach(function (w) { if (w._sync) w._sync(); });
     document.querySelectorAll('.pal2').forEach(function (w) { if (w._upd) w._upd(); });
@@ -302,7 +304,20 @@
         pop.appendChild(b);
       });
     }
-    btn.onclick = function (e) { e.stopPropagation(); if (pop.hidden) { render(); pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); } else close(); };
+    /* جای‌گذاری هوشمند: منو هرگز از صفحه بیرون نمی‌زند و اگر بلند باشد اسکرول می‌خورد */
+    function place() {
+      pop.style.left = ''; pop.style.right = ''; pop.style.top = ''; pop.style.bottom = ''; pop.style.maxHeight = ''; pop.style.overflowY = 'auto'; pop.style.overscrollBehavior = 'contain';
+      var vw = window.innerWidth, vh = window.innerHeight, b = btn.getBoundingClientRect(), r = pop.getBoundingClientRect(), pad = 10;
+      var below = vh - r.top - pad, above = b.top - pad;
+      if (r.height > below && above > below) { pop.style.top = 'auto'; pop.style.bottom = 'calc(100% + 10px)'; pop.style.maxHeight = Math.max(140, above - 4) + 'px'; }
+      else pop.style.maxHeight = Math.max(140, below) + 'px';
+      r = pop.getBoundingClientRect();
+      var cur = parseFloat(getComputedStyle(pop).left) || 0;
+      if (r.left < pad) pop.style.left = (cur + pad - r.left) + 'px';
+      else if (r.right > vw - pad) pop.style.left = (cur - (r.right - (vw - pad))) + 'px';
+    }
+    btn.onclick = function (e) { e.stopPropagation(); if (pop.hidden) { render(); pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); place(); } else close(); };
+    window.addEventListener('resize', function () { if (!pop.hidden) place(); });
     document.addEventListener('click', function (e) { if (!pop.contains(e.target) && !btn.contains(e.target)) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
     return { close: close, rerender: render };

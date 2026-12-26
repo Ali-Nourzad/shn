@@ -8,6 +8,7 @@ import { handleRest } from './postgrest.mjs';
 import { handleStorage, uploadObject, objKey, mimeOf } from './storage.browser.mjs';
 import { handleStudio } from './studio.browser.mjs';
 import { handleSetup, needsSetup } from './setup.browser.mjs';
+import CLIPS_SQL from './clips.sql';
 
 const CID = (() => { try { let c = localStorage.getItem('shn-cid'); if (!c) { c = Math.random().toString(36).slice(2, 8); localStorage.setItem('shn-cid', c); } return c; } catch { return 'x' + Math.random().toString(36).slice(2, 6); } })();
 const pad = (n) => String(n).padStart(14, '0');
@@ -250,7 +251,7 @@ export async function handle(request) {
     const o = e instanceof HttpError ? { message: e.message, error: e.message, ...e.extra } : { message: e.message || 'خطای داخلی', error: e.message || 'خطای داخلی' };
     res.status = status; res.headers = { 'Content-Type': 'application/json; charset=utf-8' }; res.chunks = [JSON.stringify(o)];
   }
-  if (MUTATING.test(request.method) && !p.startsWith('/studio/api/backup') && res.status < 400) flush();
+  if (MUTATING.test(request.method) && !p.startsWith('/studio/api/backup') && res.status < 400) { flush(); if (/^\/(rest|storage)\/v1/.test(p) && /^(PATCH|DELETE|PUT)$/.test(request.method)) scheduleGc(); }
   const nb = res.status === 204 || res.status === 304;
   return new Response(nb ? null : res.chunks.length ? res.chunks.join('') : '', { status: res.status, headers: res.headers });
 }
@@ -271,8 +272,46 @@ export async function studioUpload(token, bucket, path, file, onProgress) {
   await s3.put(objKey(bucket, path), file, { contentType: mimeOf(path), onProgress });
   await db.query(`insert into storage.objects (bucket_id, name, metadata) values ($1, $2, $3::jsonb) on conflict (bucket_id, name) do update set metadata = excluded.metadata, updated_at = now()`,
     [bucket, path, JSON.stringify({ size: file.size, mimetype: mimeOf(path) })]);
+  s3.ensurePublic(objKey(bucket, path));
   flush();
   return { ok: true, path };
+}
+
+/* ---------- پاکسازی خودکار فایل‌های بی‌مصرف + عمومی‌کردن فایل‌ها ---------- */
+let gcT = null, gcRunning = false;
+export function scheduleGc() { clearTimeout(gcT); gcT = setTimeout(() => { gc().catch((e) => console.warn('[gc]', e.message)); }, 15000); }
+const safeDec = (t) => { try { return decodeURIComponent(t); } catch { return t; } };
+export async function gc() {
+  if (gcRunning) return; gcRunning = true;
+  try {
+    await flushing; try { await poll(); } catch {}
+    if ((await userCount()) === 0) return;
+    const tabs = (await db.query("select table_name t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not like '\\_\\_%'")).rows;
+    let hay = '';
+    for (const { t } of tabs) { const r = await db.query(`select coalesce(string_agg(to_jsonb(x)::text, ' '), '') s from public."${t}" x`); hay += ' ' + r.rows[0].s; }
+    try { hay += ' ' + (await db.query("select coalesce(string_agg(raw_user_meta_data::text, ' '), '') s from auth.users")).rows[0].s; } catch {}
+    hay += ' ' + safeDec(hay);
+    const objs = await s3.list('files/'), cutoff = Date.now() - (cfg().gcGrace ?? 3600e3); let n = 0;
+    for (const o of objs) {
+      if (n >= 300) break;
+      const rel = o.key.slice(6), i = rel.indexOf('/'); if (i < 0) continue;
+      const bucket = rel.slice(0, i), name = rel.slice(i + 1);
+      if (o.modified && Date.parse(o.modified) > cutoff) continue;      /* آپلودِ تازه ممکن است هنوز ذخیره نشده باشد */
+      if (hay.includes(name) || hay.includes(encodeURI(name)) || hay.includes(rel)) continue;
+      await s3.del(o.key); n++;
+      await db.query('delete from storage.objects where bucket_id = $1 and name = $2', [bucket, name]);
+    }
+    if (n) { console.info('[gc] deleted', n, 'unused files'); flush(); }
+  } finally { gcRunning = false; }
+}
+/* فایل‌هایی که قبلاً خصوصی آپلود شده‌اند یک بار عمومی می‌شوند */
+async function repairAcl() {
+  if (ls.get('shn-acl1') === '1') return;
+  try {
+    const objs = await s3.list('files/'); let bad = 0;
+    for (const o of objs) { try { await s3.setPublic(o.key); } catch { bad++; } }
+    if (!bad) ls.set('shn-acl1', '1'); else console.warn('[acl] failed for', bad, 'files');
+  } catch (e) { console.warn('[acl]', e.message); }
 }
 
 /* ---------- شروع ---------- */
@@ -286,6 +325,7 @@ export function start() {
       const meta = await getRemoteMeta();
       const { fresh } = await openDatabase(meta);
       invalidateCatalog();
+      try { await db.exec(CLIPS_SQL); } catch (e) { console.warn('clips-migrate', e.message); }
       try { await ensureCapture(); } catch (e) { console.warn('capture', e.message); }
       try { await db.exec("alter table public.pages drop constraint if exists pages_kind_check; alter table public.pages add constraint pages_kind_check check (kind in ('page','card','writing','link','dropdown','audio','image','video','riddle','note','question','survey'))"); } catch (e) { console.warn('kind-migrate', e.message); }
       if (!fresh) {
@@ -304,7 +344,8 @@ export function start() {
       setInterval(() => { flush(); }, 8000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
       addEventListener('pagehide', () => { flush(); });
-      window.SHN_API = { flush, poll, publishSnapshot };
+      window.SHN_API = { flush, poll, publishSnapshot, gc };
+      setTimeout(() => { repairAcl(); }, 6000);
       return { handle, upload, studioUpload };
     } catch (e) { console.error(e); say('خطا در راه‌اندازی: ' + e.message, true); throw e; }
   })();

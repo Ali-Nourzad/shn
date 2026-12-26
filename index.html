@@ -1,24 +1,24 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-<script src="/app/config.js"></script>
-<script src="/app/net.js"></script>
+<script src="/app/config.js?v=48"></script>
+<script src="/app/net.js?v=48"></script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>س.ح.ن</title>
 <meta name="description" content="س.ح.ن — ورود کاربران و کارمندان">
-<meta name="theme-color" content="#10121b">
+<meta name="theme-color" content="#1a1713">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="shortcut icon" href="favicon.ico">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="css/app.css">
-<link rel="stylesheet" href="css/landing.css">
-<script src="js/supabase-lite.js"></script>
-<script src="js/icons.js"></script>
-<script src="js/core.js"></script>
+<link rel="stylesheet" href="css/app.css?v=48">
+<link rel="stylesheet" href="css/landing.css?v=48">
+<script src="js/supabase-lite.js?v=48"></script>
+<script src="js/icons.js?v=48"></script>
+<script src="js/core.js?v=48"></script>
 </head>
 <body class="lp">
 <div class="lp-prog" id="lpProg"></div>
@@ -38,6 +38,8 @@
     <span class="lp-pill"><i></i>پلتفرم محتوا، گفتگو و بازخورد</span>
     <h1 class="lp-h">همه‌ی محتوا و گفتگوی شما، <em>در یک فضای زنده</em></h1>
     <p class="lp-sub">بخوانید، بشنوید، نمره بدهید و با تیم گفتگو کنید؛ با پنل مدیریتی که هر تغییر را همان لحظه به همه می‌رساند.</p>
+
+    <div class="lp-pick" id="lpPick" aria-label="رنگ نوشته‌ی ذره‌ای"><span>رنگ نوشته‌ی بالا:</span></div>
 
     <div class="resume lp-resume" id="resume" hidden>
       <span id="resumeText"></span>
@@ -88,8 +90,8 @@
 </main>
 <footer class="foot">س.ح.ن · sinhenoon.ir</footer>
 
-<script src="js/auth.js"></script>
-<script src="js/landing.js"></script>
+<script src="js/auth.js?v=48"></script>
+<script src="js/landing.js?v=48"></script>
 <script>fetch("/setup/api/status",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).then(function(r){if(r.ok)location.replace("/setup.html")}).catch(function(){})</script>
 </body>
 </html>

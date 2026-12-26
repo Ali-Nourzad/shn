@@ -23,6 +23,7 @@ export async function uploadObject(claims, bucket, name, file, onProgress) {
   }
   try { await s3.put(objKey(bucket, name), file, { contentType: mimeOf(name), onProgress }); }
   catch (e) { try { await asRole(claims, (tx) => tx.query('delete from storage.objects where bucket_id = $1 and name = $2', [bucket, name])); } catch {} throw new HttpError(502, e.message); }
+  s3.ensurePublic(objKey(bucket, name));
   return { Key: bucket + '/' + name, path: name };
 }
 

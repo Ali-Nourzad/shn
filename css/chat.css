@@ -29,7 +29,7 @@ body.chat-mode footer.foot{display:none}
 .c-av .i{width:22px;height:22px}
 .c-av.sm{width:34px;height:34px;font-size:12px}.c-av.sm .i{width:17px;height:17px}
 .c-av.lg{width:72px;height:72px;font-size:24px}.c-av.lg .i{width:34px;height:34px}
-.c-av.sup{background:linear-gradient(135deg,hsl(263 70% 62%),hsl(330 70% 62%))}
+.c-av.sup{background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 60%,#000))}
 .c-av.grp{background:linear-gradient(135deg,hsl(195 70% 45%),hsl(235 70% 58%))}
 .c-row .mid{flex:1;display:flex;flex-direction:column;gap:1px}
 .c-row .t{display:flex;align-items:center;justify-content:space-between;gap:8px}

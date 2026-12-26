@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var S = SHN, $ = S.$, sb = S.sb, app = $('app');
-  var me = null, items = [], hidden = {}, loaded = false;
+  var me = null, items = [], hidden = {}, loaded = false, clips = [];
   /* حالت پیش‌نمایش: کارمند با حساب خودش پنل کاربر را می‌بیند (preview=all یا شناسه‌ی یک کاربر) */
   var PV = new URLSearchParams(location.search).get('preview'), pvUser = null;
   window.SHN_PREVIEW = !!PV;
@@ -47,6 +47,7 @@
     var r = await S.fetchPages();
     if (r.error) throw r.error;
     items = r.data || []; loaded = true;
+    if (!PV) { try { var cr = await sb.from('user_clips').select('*').order('created_at', { ascending: false }); clips = cr.error ? [] : (cr.data || []); } catch (e) { clips = []; } } else clips = [];
     if (PV && PV !== 'all') {
       var q = await Promise.all([sb.from('profiles').select('*').eq('id', PV), sb.from('page_access').select('page_id').eq('user_id', PV), sb.from('page_deny').select('page_id').eq('user_id', PV)]);
       pvUser = (q[0].data || [])[0]; if (!pvUser) throw new Error('این کاربر پیدا نشد.');
@@ -331,7 +332,8 @@
     var ed = $('edDone'); if (ed) ed.onclick = toggleEdit;
     var box = $('mineBody');
     var pages = list.filter(function (x) { return x.kind === 'page'; }), rest = list.filter(function (x) { return x.kind !== 'page'; });
-    if (!list.length) {
+    var cl = clipsFor(cur);
+    if (!list.length && !cl.length) {
       box.innerHTML = '<div class="empty fade">' + ic('eye-off') + (hiddenN ? 'همه‌ی موردهای اینجا را برداشته‌اید. با «ویرایش» برشان گردانید.' : (cur ? 'هنوز محتوایی در این صفحه گذاشته نشده است.' : 'هنوز صفحه‌ای برای شما فعال نشده است.')) + '</div>';
     } else {
       if (pages.length) { var g = document.createElement('div'); g.className = 'app-grid'; pages.forEach(function (p) { g.appendChild(appTile(p)); }); box.appendChild(g); }
@@ -344,8 +346,55 @@
         box.appendChild(il);
       }
     }
+    if (cl.length) box.appendChild(clipsSection(cl, !cur));
     window.scrollTo(0, 0); updateFab();
   }
+
+  /* ---------- کلیپ‌های شخصی (برش ویدیو) ---------- */
+  function clipsFor(cur) {
+    return clips.filter(function (c) { var src = byId(c.page_id); return src && visible(src) && (!cur || src.parent_id === cur.id); });
+  }
+  function clipsSection(list, all) {
+    var sec = document.createElement('section'); sec.className = 'clips-sec';
+    sec.innerHTML = '<h2 class="clips-h">' + ic('scissors') + '<span>' + (all ? 'کلیپ‌های من' : 'کلیپ‌های من از این بخش') + '</span><em>' + S.toFa(list.length) + '</em></h2>';
+    var box = document.createElement('div'); box.className = 'items'; sec.appendChild(box);
+    list.forEach(function (c) { box.appendChild(clipCard(c)); });
+    return sec;
+  }
+  function clipCard(c) {
+    var src = byId(c.page_id), vs = src && S.videoSrc(src), el = document.createElement('article'); el.className = 'item vcard clip fade';
+    el.innerHTML = '<div class="v-media"></div><div class="item-main v-body"><div class="vhead"><h3>' + S.esc(c.title) + '</h3><button type="button" class="btn icon ghost vmore" aria-label="گزینه‌های کلیپ">' + ic('more') + '</button></div>' +
+      '<p>از «' + S.esc((src && src.title) || 'ویدیو') + '»</p><div class="v-meta"><span class="v-chip">' + ic('scissors') + '<span>' + S.fmtT(Number(c.start_s)) + ' تا ' + S.fmtT(Number(c.end_s)) + '</span></span>' +
+      (vs && vs.frame && !/youtube/.test(vs.frame) ? '<span class="v-chip muted">پخش از ثانیه‌ی شروع</span>' : '') + '</div></div>';
+    var mm = el.querySelector('.v-media');
+    if (vs) mm.appendChild(S.clipPlayer(vs, Number(c.start_s), Number(c.end_s), c.title)); else mm.innerHTML = '<div class="v-none">' + ic('film') + '<span>ویدیوی اصلی در دسترس نیست</span></div>';
+    S.mountMenu(el.querySelector('.vmore'), function () {
+      return [
+        { icon: 'edit', label: 'تغییر نام', onClick: function () { renameClip(c); } },
+        { icon: 'trash', label: 'حذف کلیپ', danger: true, onClick: async function () {
+          if (!(await S.confirmBox('این کلیپ از «صفحه‌ی من» حذف شود؟ ویدیوی اصلی دست نمی‌خورد.', { okText: 'حذف', danger: true }))) return;
+          var r = await sb.from('user_clips').delete().eq('id', c.id); if (r.error) return S.toast(S.errMsg(r.error), 'error');
+          clips = clips.filter(function (x) { return x.id !== c.id; }); keepScroll(render);
+        } }
+      ];
+    });
+    return el;
+  }
+  function renameClip(c) {
+    var body = document.createElement('div'); body.innerHTML = '<label class="field"><span>نام کلیپ</span><input id="rcN" maxlength="120" autocomplete="off"></label>';
+    var inp = body.querySelector('input'); inp.value = c.title;
+    S.modal({ title: 'تغییر نام کلیپ', body: body, actions: [
+      { label: 'ذخیره', cls: 'primary', icon: 'check', onClick: async function (a) {
+        var v = inp.value.trim(); if (!v) return;
+        var r = await sb.from('user_clips').update({ title: v }).eq('id', c.id); if (r.error) return S.toast(S.errMsg(r.error), 'error');
+        c.title = v; a.close(); keepScroll(render);
+      } }, { label: 'انصراف', cls: 'ghost', onClick: function (a) { a.close(); } }] });
+  }
+  function keepScroll(fn) { var y = window.scrollY; fn(); window.scrollTo(0, y); }
+  document.addEventListener('shn:clips', async function () {
+    try { var cr = await sb.from('user_clips').select('*').order('created_at', { ascending: false }); clips = cr.error ? clips : (cr.data || []); } catch (e) {}
+    if (route().mine) keepScroll(render);
+  });
 
   function leavePreview() { location.href = 'employee_dashboard.html' + (PV && PV !== 'all' ? '#/people' : ''); }
   function previewBar() {
@@ -389,10 +438,20 @@
     if (PV && route().support) location.hash = '#/';
     render();
     window.addEventListener('hashchange', render);
-    /* دسترسی‌ها ممکن است عوض شده باشد؛ هنگام برگشتن به تب دوباره بخوان */
+    /* دسترسی‌ها ممکن است عوض شده باشد؛ فقط پس از غیبت طولانی و فقط اگر چیزی واقعاً عوض شده باشد صفحه به‌روز می‌شود.
+       با برگشتن سریع به تب، یا وقتی ویدیو/صدایی در حال پخش است، صفحه هرگز دوباره ساخته نمی‌شود. */
+    var hiddenAt = 0, busyRefresh = false;
+    function mediaPlaying() { return Array.prototype.some.call(document.querySelectorAll('video,audio'), function (m) { return !m.paused && !m.ended; }); }
     document.addEventListener('visibilitychange', async function () {
-      if (document.hidden) return;
-      try { if (!PV) me = await S.getProfile(me.id); await load(); if (PV && pvUser) me = pvUser; head(); if (!route().support) render(); } catch (e) {}
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (busyRefresh || !hiddenAt || Date.now() - hiddenAt < 120000 || mediaPlaying()) return;
+      busyRefresh = true;
+      try {
+        var sigOf = function () { return JSON.stringify([items, clips, me && [me.id, me.status, me.role, me.first_name, me.last_name, me.theme, me.avatar_url]]); }, sig0 = sigOf();
+        if (!PV) me = await S.getProfile(me.id); await load(); if (PV && pvUser) me = pvUser;
+        if (sigOf() === sig0) return;
+        head(); if (!route().support) keepScroll(render);
+      } catch (e) {} finally { busyRefresh = false; }
     });
   })();
 })();

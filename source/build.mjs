@@ -11,7 +11,7 @@ fs.mkdirSync(out, { recursive: true });
 const alias = { util: 'util.browser.mjs', db: 'db.browser.mjs', storage: 'storage.browser.mjs', studio: 'studio.browser.mjs', setup: 'setup.browser.mjs' };
 await build({
   entryPoints: ['src/engine.mjs'], bundle: true, format: 'esm', outfile: path.join(out, 'engine.js'), minify: true, target: 'es2020',
-  external: ['/vendor/*'],
+  external: ['/vendor/*'], loader: { '.sql': 'text' },
   plugins: [{ name: 'alias', setup(b) {
     b.onResolve({ filter: /^\.\/(util|db|storage|studio|setup)\.mjs$/ }, (a) => ({ path: path.join(here, 'src', alias[path.basename(a.path, '.mjs')]) }));
   } }],

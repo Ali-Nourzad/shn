@@ -9,9 +9,28 @@
   var cv = $('lpCv'), hero = $('lpHero');
   if (cv && hero) {
     var ctx = cv.getContext('2d'), dpr = Math.min(window.devicePixelRatio || 1, 2), W = 0, H = 0;
-    var WORDS = ['س.ح.ن', 'محتوا', 'گفتگو', 'بازخورد'], wi = 0, P = [], mouse = { x: -999, y: -999, on: false }, running = true, lastSwitch = 0, accent = '#9b6bff';
+    var WORDS = ['س.ح.ن', 'محتوا', 'گفتگو', 'بازخورد'], wi = 0, P = [], mouse = { x: -999, y: -999, on: false }, running = true, lastSwitch = 0, accent = '#eab463', accent2 = '#ffffff', heroCol = null;
 
-    function readAccent() { try { var c = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(); if (c) accent = c; } catch (e) {} }
+    try { heroCol = localStorage.getItem('shn_hero') || null; } catch (e) {}
+    function readAccent() {
+      try {
+        var cs = getComputedStyle(document.documentElement), c = cs.getPropertyValue('--accent').trim(), tx = cs.getPropertyValue('--text').trim();
+        accent = heroCol || c || accent;
+        accent2 = tx || '#fff';
+      } catch (e) {}
+    }
+    document.addEventListener('shn:theme', function () { readAccent(); });
+    /* انتخاب رنگ نوشته‌ی ذره‌ای */
+    (function () {
+      var box = $('lpPick'); if (!box) return;
+      var cols = ['#eab463', '#ff6b6b', '#4ade80', '#38bdf8', '#a78bfa', '#f472b6', '#ffffff'];
+      function mark() { box.querySelectorAll('.sw').forEach(function (b) { b.classList.toggle('on', (b.dataset.c || '') === (heroCol || '')); }); }
+      function set(c) { heroCol = c; try { if (c) localStorage.setItem('shn_hero', c); else localStorage.removeItem('shn_hero'); } catch (e) {} readAccent(); mark(); }
+      var auto = document.createElement('button'); auto.type = 'button'; auto.className = 'sw auto'; auto.dataset.c = ''; auto.title = 'هم‌رنگ تم سایت'; auto.onclick = function () { set(null); }; box.appendChild(auto);
+      cols.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sw'; b.dataset.c = c; b.style.background = c; b.onclick = function () { set(c); }; box.appendChild(b); });
+      var ci = document.createElement('input'); ci.type = 'color'; ci.title = 'رنگ دلخواه'; ci.value = heroCol && /^#[0-9a-f]{6}$/i.test(heroCol) ? heroCol : '#eab463'; ci.oninput = function () { set(ci.value); }; box.appendChild(ci);
+      mark();
+    })();
     function targetsFor(word) {
       var oc = document.createElement('canvas'), fs = Math.min(W * 0.36, H * 0.34, 260);
       oc.width = W; oc.height = Math.ceil(fs * 1.6);
@@ -60,7 +79,7 @@
       ctx.clearRect(0, 0, W, H);
       for (var i = 0; i < P.length; i++) {
         var p = P[i], sp = Math.min(1, Math.abs(p.vx) + Math.abs(p.vy));
-        ctx.globalAlpha = p.w ? .95 : .82; ctx.fillStyle = p.w ? '#fff' : accent;
+        ctx.globalAlpha = p.w ? .95 : .82; ctx.fillStyle = p.w ? (heroCol ? heroCol : accent2) : accent;
         var s = (W < 520 ? 1.9 : 2.5) * p.s * (1 + sp * .5);
         ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
       }
@@ -106,7 +125,7 @@
   /* ===== ۴) نمایش زنده: رنگ تم (فقط روی همان کارت) ===== */
   var ds = $('dTheme');
   if (ds) {
-    [263, 200, 150, 28, 340].forEach(function (h, i) {
+    [37, 200, 150, 340, 263].forEach(function (h, i) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'd-sw' + (i === 0 ? ' on' : ''); b.style.background = 'hsl(' + h + ' 85% 62%)'; b.setAttribute('aria-label', 'رنگ ' + (i + 1));
       b.onclick = function () { ds.querySelectorAll('.d-sw').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); var c = ds.closest('.lp-card'); c.style.setProperty('--accent', 'hsl(' + h + ' 85% 62%)'); c.style.setProperty('--soft', 'hsla(' + h + ',85%,62%,.16)'); };
       ds.appendChild(b);
